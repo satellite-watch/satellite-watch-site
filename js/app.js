@@ -42,6 +42,7 @@ const state = {
   anchor: Date.now(), // 時刻つまみの中心
   offset: 0, // 分
   playTimer: null,
+  live: true, // 地図と空の図が「いま」を見ている（時間に合わせて自動で動く）。つまみ・▶︎・回を選ぶと止まり、「今」で戻る
   reqId: 0,
   data: 'loading', // 軌道データ：loading／ok／error
   colorMode: 'vis', // 地図の点の色分け：vis（見えるかどうか）／country（国別）。開くたびに「見えるかどうか」から始める（2026-09-30 オーナー判断）
@@ -86,7 +87,8 @@ function markGeoBtn(on) {
 // 開いたまま時間がたってからこのページに戻ってきたときは、いまの時刻で取り直す（iPhone はタブに戻っても読み込み直さないため）。
 // 選んでいた回がまだ終わっていなければ選び直し、選んでいた夜も残す（見上げる直前に戻ってきて、選んだ回が消えないように。
 // 2026-10-07 sat-reviewer の指摘）。3時間以上たっていれば軌道データも読み直す（失敗したら今のデータのまま）
-async function refreshIfStale() {
+// quiet：「いま」を見たまま開いているときの取り直し。計算が終わるまで前の一覧を残す（PC では一覧がいつも見えているため）
+async function refreshIfStale(quiet = false) {
   if (state.data !== 'ok' || state.refreshing || Date.now() - state.baseTime < 30 * 60000) return;
   state.refreshing = true;
   if (Date.now() - state.loadedAt > 3 * 3600000) {
@@ -95,8 +97,8 @@ async function refreshIfStale() {
   showDataAge(state.lastData); // データが古くなっていれば注意を出す
   const sel = state.selected;
   const restore = { night: state.night, satId: sel?.satId, t: sel?.start.t, e: sel?.end.t };
-  setBaseTime(Date.now());
   state.restore = restore;
+  setBaseTime(Date.now(), quiet === true);
   state.refreshing = false;
 }
 
@@ -131,7 +133,7 @@ function setPlace(p) {
   // ボタンのありかの案内は付けない（一覧がすぐ下にあり、ボタンの名前で分かるため。2026-10-07 オーナー判断）
   $('place-msg').textContent = `${p.name}の予報に切り替えました。`;
   $('to-list').hidden = false; // スマホだけに出る（CSS）。見える時間（一覧）へひと押しで移れるように
-  state.selected = null;
+  unselect();
   state.restore = null; // 取り直しの途中で場所を変えたら、前の場所で選んでいた夜・回は当てはめない
   if (state.onlySat) state.jumpToSat = true; // 1機に絞っているときは、新しい場所でその衛星が見える最初の夜を選び直す
   updateObserverOnMap(true);
@@ -162,14 +164,17 @@ worker.onmessage = (e) => {
   const m = e.data;
   if (m.id !== state.reqId) return; // 古い依頼の結果は捨てる
   if (m.type === 'progress') {
-    $('passes-status').textContent = `計算しています…（${Math.round(m.p * 100)}%）`;
+    if (!state.quiet) $('passes-status').textContent = `計算しています…（${Math.round(m.p * 100)}%）`;
   } else if (m.type === 'ahead') {
     state.ahead = m.passes;
     renderPasses();
     renderView();
   } else if (m.type === 'passes') {
+    // 目立たない取り直し（quiet）の計算中に前の一覧で回を選んでいたら、新しい一覧の同じ回を選び直す（2026-12-06 sat-reviewer の指摘）
+    const pickedMeanwhile = state.quiet && state.selected && !state.restore?.satId ? state.selected : null;
     state.passes = m.passes;
     state.computing = false;
+    state.quiet = false;
     requestAhead();
     const keys = nightKeys();
     if (!keys.includes(state.night)) state.night = keys[0];
@@ -191,6 +196,13 @@ worker.onmessage = (e) => {
       // 同じ衛星で、選んでいた回と時間が重なる回を選び直す（計算し直すと始まりの時刻が少しずれることがあるため、時刻の一致では探さない）
       if (satId) again = state.passes.find((p) => p.satId === satId && p.start.t <= e && p.end.t >= t && p.end.t > Date.now()) || null;
     }
+    if (pickedMeanwhile) {
+      const { satId, start: { t }, end: { t: e } } = pickedMeanwhile;
+      again = state.passes.find((p) => p.satId === satId && p.start.t <= e && p.end.t >= t && p.end.t > Date.now()) || null;
+      state.night = nightKey(pickedMeanwhile.start.t);
+      if (!again) unselect(); // 終わっていたら外して「いま」に戻す
+      else state.selected = null; // 下の showPass で選び直す（同じ回を押した扱いで外れないように）
+    }
     renderNightTabs();
     renderPasses();
     renderView(); // 「次に見える回」の案内を出すため
@@ -201,12 +213,14 @@ worker.onerror = () => {
   $('passes-status').textContent = '計算できませんでした。ページを読み込み直してください。';
 };
 
-function requestPasses() {
+function requestPasses(quiet = false) {
   if (state.sats.length === 0) return;
   state.reqId += 1;
-  state.passes = [];
-  state.computing = true;
-  keepViewWhile(() => {
+  state.quiet = quiet;
+  // quiet のときは、計算が終わるまで前の一覧と夜のタブをそのまま出しておく
+  if (!quiet) state.passes = [];
+  state.computing = !quiet;
+  if (!quiet) keepViewWhile(() => {
     renderNightTabs(); // 前の場所や日時の回数を出したままにしない（計算が終わるまで「…」）
     $('pass-list').innerHTML = '';
     $('passes-status').textContent = '計算しています…';
@@ -337,7 +351,7 @@ function clearOnlySat() {
   state.onlyBig = true; state.minEl = EASY_EL; state.onlyStations = false;
   $('only-big').checked = true; $('only-easy').checked = true; $('only-stations').checked = false;
   setSatOnlyChips(false);
-  if (state.selected && !matchesFilters(state.selected)) state.selected = null; // 絞り込みを変えたときと同じく、条件に合わなくなった回は選ぶのをやめる
+  if (state.selected && !matchesFilters(state.selected)) unselect(); // 絞り込みを変えたときと同じく、条件に合わなくなった回は選ぶのをやめる
   history.replaceState(null, '', location.pathname); // 読み込み直しても戻らないよう、アドレスからも外す
   renderNightTabs();
   renderPasses();
@@ -348,6 +362,14 @@ function clearOnlySat() {
 // 地図の時刻に見える衛星がないとき、次に見える回（いまの絞り込みに合うもの）を案内する
 function nextPassAfter(t) {
   return state.passes.find((p) => p.end.t > t && matchesFilters(p)) || null;
+}
+// 選んでいた回を外して、地図と空の図を「いま」に戻す（2026-12-06 オーナー判断。「今」を押すと選んだ回が外れる作りと対にする。
+// 外した回の時刻（何日も先のこともある）で地図が止まったままにならないように）
+function unselect() {
+  if (!state.selected) return;
+  state.selected = null;
+  stopPlay();
+  state.live = true;
 }
 function showPass(p) {
   state.night = nightKey(p.start.t);
@@ -403,7 +425,7 @@ function routeText(p) {
 
 // 絞り込みを変えたとき。選んでいた回が条件に合わなくなったら、選択を外す（地図に「選んだ回」が残らないように）
 function onFilterChange() {
-  if (state.selected && !matchesFilters(state.selected)) state.selected = null;
+  if (state.selected && !matchesFilters(state.selected)) unselect();
   renderNightTabs();
   renderPasses();
   renderView();
@@ -601,11 +623,13 @@ function selectPass(p) {
   const sel = `.pass[data-i="${state.passes.indexOf(p)}"]`;
   const topBefore = document.querySelector(sel)?.getBoundingClientRect().top;
   if (state.selected === p) {
-    state.selected = null;
+    unselect();
   } else {
     state.selected = p;
     state.anchor = p.max.t;
     state.offset = 0;
+    state.live = false;
+    placeBackOnMap();
   }
   renderPasses();
   renderView();
@@ -806,26 +830,44 @@ const STATE_WORD = {
 
 function renderSkyList(snap) {
   const selId = state.selected?.satId;
+  // 並びは「選んだ衛星 → 見える → 宇宙ステーション → 名前」で固定する。高さの順にすると、「いま」を見ているあいだ（2秒ごとに描き直す）
+  // 行が10秒ほどごとに入れ替わり、読んでいる行や読み上げの位置が飛ぶため（2026-12-06 sat-designer・sat-reviewer の指摘）
   const up = snap.list.filter((x) => x.st.el > 0)
     .sort((a, b) => (b.sat.id === selId) - (a.sat.id === selId)
       || (b.vis === 'visible') - (a.vis === 'visible')
       || b.sat.bright - a.sat.bright
-      || b.st.el - a.st.el);
+      || displayName(a.sat).localeCompare(displayName(b.sat), 'ja')
+      || a.sat.id - b.sat.id);
   const ul = $('sky-list');
+  const fixed = (text) => { ul.innerHTML = `<li>${text}</li>`; ul.dataset.ids = ''; };
   if (state.data !== 'ok') {
-    ul.innerHTML = `<li>${state.data === 'error' ? '軌道データを読み込めませんでした。ページを読み込み直してください。' : '軌道データを読み込んでいます…'}</li>`;
+    fixed(state.data === 'error' ? '軌道データを読み込めませんでした。ページを読み込み直してください。' : '軌道データを読み込んでいます…');
     return;
   }
   if (up.length === 0) {
-    ul.innerHTML = '<li>この時刻は、空に出ている衛星がありません。</li>';
+    fixed('この時刻は、空に出ている衛星がありません。');
     return;
   }
-  ul.innerHTML = up.map((x) => {
+  const row = (x) => {
     const [w, c] = STATE_WORD[x.vis];
     const kind = `<span class="kind">${esc([x.sat.jp ? '' : x.sat.kind, originText(x.sat)].filter(Boolean).join('・'))}</span>`;
     const purpose = `<span class="kind">目的：${esc(x.sat.purpose)}</span>`;
-    return `<li><span class="nm">${esc(displayName(x.sat))}${kind}${purpose}</span><span class="pos">${dirName(x.st.az)}・${heightText(x.st.el)}</span><span class="${c}">${w}</span></li>`;
-  }).join('');
+    return `<span class="nm">${esc(displayName(x.sat))}${kind}${purpose}</span><span class="pos">${dirName(x.st.az)}・${heightText(x.st.el)}</span><span class="${c}">${w}</span>`;
+  };
+  const ids = up.map((x) => x.sat.id).join(',');
+  if (ul.dataset.ids !== ids) {
+    // 並ぶ衛星が変わったとき（昇った・沈んだ・見え始めた）だけ、一覧を作り直す
+    const rows = up.map(row);
+    ul.innerHTML = rows.map((h) => `<li>${h}</li>`).join('');
+    [...ul.children].forEach((li, i) => { li.dataset.html = rows[i]; });
+    ul.dataset.ids = ids;
+    return;
+  }
+  // 同じ並びなら、変わった行の中身だけを書き換える（読み上げで読んでいる位置が飛ばないように）
+  [...ul.children].forEach((li, i) => {
+    const html = row(up[i]);
+    if (li.dataset.html !== html) { li.innerHTML = html; li.dataset.html = html; }
+  });
 }
 
 // ---------- 地図 ----------
@@ -857,6 +899,7 @@ function initMap() {
   observerCircle = L.circle([0, 0], { radius: ISS_RANGE_KM * 1000, color: css('--observer'), weight: 1.5, dashArray: '6 6', fill: false, interactive: false }).addTo(map);
   observerMarker = L.circleMarker([0, 0], { radius: 7, color: css('--white'), weight: 2, fillColor: css('--observer'), fillOpacity: 1 }).addTo(map);
   updateObserverOnMap(false);
+  addGotoControl();
   // 地図を動かしている最中も、いま見ている範囲に合わせて点を置き直す（1コマに1回まで）
   let queued = false;
   map.on('move', () => {
@@ -871,6 +914,84 @@ function initMap() {
   });
 }
 
+// 「ISS の位置へ」ボタン（2026-12-06 オーナー判断）。地図は最初、選んでいる場所のまわりだけを出すので、ISS が写っているのは時間の1割ほど。
+// 「issの位置」で探して来た人に、ひと押しで答えるため。押すと、地図の時刻の ISS の位置を地図の真ん中にする（拡大の度合いはそのまま）。
+// 宇宙ステーションのページでは、その宇宙ステーション（天宮のページは「天宮の位置へ」）
+// 図鑑から1機に絞って来たときは、その衛星へ（例「ハッブル宇宙望遠鏡の位置へ」。2026-12-06 オーナー判断。その人が知りたいのはその衛星の居場所のため）。
+// 「解除」で絞るのをやめたら ISS に戻る
+const gotoId = () => state.onlySat || FIXED_SAT || 25544;
+function gotoName() {
+  const sat = state.satById.get(gotoId());
+  return sat ? shortName(sat) : gotoId() === 48274 ? '天宮' : 'ISS';
+}
+// ボタンに出す名前。長い名前は縮める（「ハッブル宇宙望遠鏡の位置へ」だと、狭い画面や文字を大きくした画面で左上の＋−に重なるため。
+// 2026-12-06 sat-designer の指摘）。読み上げと名前の札は正式な名前のまま。
+// 図鑑から来たときは、軌道データを読み込む前からその衛星の名前を出す（一瞬「ISS の位置へ」と出て幅が変わらないように）
+const BTN_NAMES = { 25544: 'ISS', 48274: '天宮', 20580: 'ハッブル', 10967: 'シーサット', 25994: 'テラ', 27424: 'アクア' };
+function gotoBtnLabel() {
+  const id = state.data === 'loading' ? (FIXED_SAT || Number(new URLSearchParams(location.search).get('sat')) || 25544) : gotoId();
+  const name = BTN_NAMES[id] || (state.satById.get(id) ? shortName(state.satById.get(id)) : 'ISS');
+  // 名前と「の位置へ」の途中では折り返さない（足りないときだけ、その間で2行に折れる）
+  // 英字の名前の後ろの空白は、2つの部品の間に置く（部品の末尾に入れると画面で消えるため）
+  return `<span class="nowrap">${esc(name)}</span>${/^[A-Za-z]/.test(name) ? ' ' : ''}<span class="nowrap">の位置へ</span>`;
+}
+const spaced = (name) => (/^[A-Za-z]/.test(name) ? ` ${name} ` : name); // 英字の名前は前後を空ける（「ISS の位置へ」「天宮の位置へ」）
+function addGotoControl() {
+  const Ctl = L.Control.extend({
+    onAdd() {
+      const box = L.DomUtil.create('div', 'map-goto-box');
+      const b = L.DomUtil.create('button', 'btn btn-ghost map-goto', box);
+      b.type = 'button';
+      b.id = 'goto-btn';
+      b.innerHTML = gotoBtnLabel();
+      b.disabled = true; // 軌道データを読み込むまで
+      L.DomEvent.on(b, 'click', gotoSat);
+      // 「選んでいる場所へ」（2026-12-06 オーナー判断）。選んでいる場所が地図の外にあるときだけ、「ISS の位置へ」の下に出す。
+      // スマホは2本の指でしか地図を動かせず、ISS へ寄せたあと日本へ戻すのが大変なため。言葉は凡例の「選んでいる場所」にそろえる
+      const back = L.DomUtil.create('button', 'btn btn-ghost map-goto', box);
+      back.type = 'button';
+      back.id = 'place-back-btn';
+      back.textContent = '選んでいる場所へ';
+      back.hidden = true;
+      L.DomEvent.on(back, 'click', gotoPlace);
+      L.DomEvent.disableClickPropagation(box);
+      return box;
+    },
+  });
+  new Ctl({ position: 'topright' }).addTo(map);
+  map.on('moveend', updatePlaceBack);
+}
+// 選んでいる場所の印が地図に写っているかで、「選んでいる場所へ」を出し入れする
+function updatePlaceBack() {
+  const back = $('place-back-btn');
+  if (!back) return;
+  const out = !map.getBounds().contains([state.place.lat, nearLon(state.place.lon)]);
+  if (back.hidden === !out) return;
+  // 押して場所へ戻ったときは、ボタンが消えて操作位置がなくなるので、上の「ISS の位置へ」へ移す
+  const hadFocus = document.activeElement === back;
+  back.hidden = !out;
+  if (hadFocus && !out) $('goto-btn').focus({ preventScroll: true });
+}
+function gotoPlace() {
+  // 押したボタンは場所へ戻ると消えるので、先に操作位置を「ISS の位置へ」へ移す（地図が動き終わってから移すと、知らせの読み上げが途切れるため）
+  if (document.activeElement === $('place-back-btn')) $('goto-btn').focus({ preventScroll: true });
+  map.setView([state.place.lat, nearLon(state.place.lon)], map.getZoom());
+  const msg = $('now-msg');
+  msg.textContent = '';
+  setTimeout(() => { msg.textContent = `地図の真ん中を、選んでいる場所（${state.place.name}）にしました`; }, 50);
+}
+function gotoSat() {
+  const x = lastMap?.snap.list.find((q) => q.sat.id === gotoId());
+  if (!x) return;
+  map.setView([x.st.lat, nearLon(x.st.lon)], map.getZoom());
+  // 地図は読み上げで伝わらないので、動かしたことを言う。どの時刻の位置か添える（回を選んで止まっているときは、いまの位置ではないため）。
+  // 同じ文を続けて入れると読まない読み上げがあるので、いったん空にしてから入れる
+  const when = state.live ? 'いま' : `地図の時刻（${hm(lastMap.t)}）`;
+  const msg = $('now-msg');
+  msg.textContent = '';
+  setTimeout(() => { msg.textContent = `${when}の${spaced(gotoName())}の位置を、地図の真ん中にしました`; }, 50);
+}
+
 // 指で操作する画面（スマホ・タブレット）では、地図は2本の指で動かす（2026-11-16 オーナー判断）。
 // 1本の指で地図に触れてページを送ろうとすると地図が動いてしまい、下へ進めなかったため。
 // 1本の指の動きはページの送りに回し、2本の指の操作（動かす・広げる・縮める）は地図の部品の「ピンチ」が受け持つ。
@@ -878,6 +999,15 @@ function initMap() {
 function setupTwoFingerMap() {
   if (!window.matchMedia('(pointer: coarse)').matches) return;
   map.dragging.disable();
+}
+
+// 選んでいる場所が地図の外にあれば、場所を地図の真ん中に戻す（拡大の度合いはそのまま）。
+// 回を選んだとき：選んだ回はその場所から見える回なので、場所が写っていれば通り道も写る（「ISS の位置へ」で地図を動かしたあとでも、
+// 一覧と地図が対応するように。2026-12-06 sat-reviewer の指摘）。少し動かしただけの人の画面は跳ばさない
+function placeBackOnMap() {
+  if (!map) return;
+  const ll = [state.place.lat, nearLon(state.place.lon)];
+  if (!map.getBounds().pad(-0.1).contains(ll)) map.setView(ll, map.getZoom());
 }
 
 function updateObserverOnMap(pan) {
@@ -903,13 +1033,24 @@ function countryColor(sat) {
 
 function newSatMarker(sat) {
   const m = L.circleMarker([0, 0], { weight: 0, fillOpacity: 1 }).addTo(map);
+  setSatLabel(m, sat, sat.bright ? 'right' : null);
+  return m;
+}
+// 名前の札。宇宙ステーションと、図鑑から1機に絞って来たときのその衛星は、名前の札をいつも出す
+// （「ハッブル宇宙望遠鏡の位置へ」で真ん中に寄せても、どの点か分かるように。2026-12-06）。ほかの衛星は合わせたときだけ
+// always：名前の札をいつも出す向き（'right'＝宇宙ステーション／'top'＝1機に絞った衛星。真ん中に寄せたとき、長い名前が地図の右端で切れないよう上に出す）、null＝出さない
+function setSatLabel(m, sat, always) {
+  if (m.labelAlways === always) return;
+  m.labelAlways = always;
+  m.unbindTooltip();
+  m.off('mouseover mouseout click');
   // 地図の吹き出しは名前と国だけ（目的まで入れると大きくなり、まわりの点を隠すため。目的は一覧と空の図に出す）
   const full = `<b>${esc(displayName(sat))}</b><br>${esc(originText(sat))}`;
-  if (sat.bright) {
-    // 宇宙ステーションは名前の札を常に出し、カーソルを合わせたときだけ札を詳しい説明に替える
+  if (always) {
+    // 名前の札を常に出し、カーソルを合わせたときだけ札を詳しい説明に替える
     // （1つの点に付けられる札は1つだけなので、中身を入れ替える）
     const short = esc(shortName(sat));
-    m.bindTooltip(short, { permanent: true, direction: 'right', className: 'sat-label', offset: [6, 0] });
+    m.bindTooltip(short, { permanent: true, direction: always, className: 'sat-label', offset: always === 'top' ? [0, -6] : [6, 0] });
     m.on('mouseover', () => m.setTooltipContent(full));
     m.on('mouseout', () => m.setTooltipContent(short));
     // スマホ（カーソルがない）は、タップすると4秒だけ詳しい説明を出す
@@ -922,7 +1063,6 @@ function newSatMarker(sat) {
   } else {
     m.bindTooltip(full);
   }
-  return m;
 }
 
 function renderMap(snap, viewTime) {
@@ -942,6 +1082,7 @@ function renderMap(snap, viewTime) {
     while (ms.length > lons.length) ms.pop().remove();
     satMarkers.set(x.sat.id, ms);
 
+    ms.forEach((m) => setSatLabel(m, x.sat, x.sat.bright ? 'right' : x.sat.id === state.onlySat ? 'top' : null));
     const isSel = state.selected && x.sat.id === state.selected.satId;
     const visible = x.vis === 'visible';
     let style;
@@ -1000,16 +1141,31 @@ function viewTime() {
 }
 
 function renderView() {
+  // 「いま」を見ているあいだは、どこから描き直しても時刻をいまにする（2026-12-06 sat-reviewer の指摘）
+  if (state.live && state.data === 'ok') { state.anchor = Date.now(); state.offset = 0; }
   const t = viewTime();
   // 軌道データがないあいだは、再生とつまみを押せないようにする
   $('play-btn').disabled = state.data !== 'ok';
   $('time-slider').disabled = state.data !== 'ok';
   $('now-btn').disabled = state.data !== 'ok';
+  const goto = $('goto-btn');
+  if (goto) {
+    goto.disabled = state.data !== 'ok' || !state.satById.get(gotoId()); // データにない日は押せなくする（押しても何も起きないボタンにしない）
+    const label = gotoBtnLabel(); // 絞る衛星が変わったら札も替える
+    if (goto.innerHTML !== label) goto.innerHTML = label;
+  }
   const obs = makeObserver(state.place.lat, state.place.lon);
   const snap = snapshot(state.sats, obs, new Date(t));
   const when = `${md(t)} ${hm(t)}`;
+  // 「いま」を見ているあいだは、そう分かるように言う（点は時間に合わせて動く。2026-12-06 オーナー判断）
+  // 1行に収める（つまみに触れて「いま」が終わったときに行数が変わり、地図とつまみが跳ばないように。2026-12-06 sat-designer の指摘）。
+  // 「いま」で今日と分かり、空の図の見出しにも日付が出るので、日付は省く
+  const live = state.live && state.data === 'ok';
+  const head = live ? `いま ${hm(t)} の衛星の位置<span class="nowrap">（自動で動きます）</span>` : `${when} の衛星の位置`;
   const bright = snap.sunEl > SUN_LIMIT ? '<br><span class="hint">空が明るい時間なので、衛星は見えません。</span>' : '';
-  let cap = `${when} の衛星の位置${bright}`;
+  // 軌道データが3日より古いときは、地図のそばでも伝える（説明文で「リアルタイムの位置」とうたっているため。2026-12-06 sat-reviewer の指摘）
+  const stale = live && state.dataDays > 3 ? '<br><span class="hint">軌道データが古いため、位置がずれていることがあります。</span>' : '';
+  let cap = `${head}${bright}`;
   let nextIdx = -1;
   if (state.data === 'loading') {
     cap = '軌道データを読み込んでいます…';
@@ -1022,15 +1178,19 @@ function renderView() {
     // 回を選んでいないとき：いまの絞り込みに合う衛星が見えていなければ、次に見える回を案内する
     // （ISS・天宮のページで、ほかの衛星が見えている夕方にも「次の ISS」を出すため、絞り込みに合う衛星だけで調べる）
     const anyVisible = snap.list.some((x) => x.vis === 'visible');
-    const next = snap.list.some((x) => x.vis === 'visible' && satMatches(x.sat)) ? null : nextPassAfter(t);
+    const seeing = snap.list.some((x) => x.vis === 'visible' && satMatches(x.sat));
+    const next = seeing ? null : nextPassAfter(t);
+    // 「いま」を見ているあいだは、衛星が影に出入りするたびにボタンが消えたり出たりしないよう、見えている衛星があっても次の回へのボタンを残す
+    // （行き先は、これから見え始める回。2026-12-06 sat-designer の指摘）
+    const nextBtnPass = next || (live && seeing ? state.passes.find((p) => p.start.t > t && matchesFilters(p)) : null);
     if (next) {
       const sat = state.satById.get(next.satId);
       const day = jstParts(next.start.t).d === jstParts(t).d ? '' : `${mdShort(next.start.t)} `; // 日付が変わるときだけ日付も出す
       const at = `<b>${day}${hm(next.start.t)}ごろ</b>（${esc(shortName(sat))}）`;
       // 昼間は「見えません」が2回続かないよう、1文にまとめる
       cap = snap.sunEl > SUN_LIMIT
-        ? `${when} の衛星の位置<br><span class="hint">空が明るい時間なので、衛星は見えません。次に見えるのは ${at}です。</span>`
-        : `${when} の衛星の位置<br><span class="hint">${!anyVisible ? 'この時刻は、見える衛星がありません。'
+        ? `${head}<br><span class="hint">空が明るい時間なので、衛星は見えません。次に見えるのは ${at}です。</span>`
+        : `${head}<br><span class="hint">${!anyVisible ? 'この時刻は、見える衛星がありません。'
           : state.onlySat ? `この時刻は、${esc(shortName(state.satById.get(state.onlySat)))}は見えません。`
             : 'この時刻は、絞り込みの条件に合う衛星は見えません。'}次は ${at}です。</span>`;
     } else if (state.onlySat && !state.computing && state.satById.get(state.onlySat)
@@ -1040,7 +1200,7 @@ function renderView() {
     } else {
       cap += '<br><span class="hint">見える時間の一覧から見たい時間を押すと、その衛星の通り道を出します。</span>';
     }
-    nextIdx = next ? state.passes.indexOf(next) : -1;
+    nextIdx = nextBtnPass ? state.passes.indexOf(nextBtnPass) : -1;
   }
   // 「次の回の通り道を見る」ボタン（2026-10-05 オーナー判断で「その時刻を見る」から変更。押すと説明文の次の回を選んで通り道を出す）は作り直さず、出し入れだけする（再生中も押せるように）。
   // 回を選んでいないあいだはボタンの場所を常に取っておき、出たり消えたりしても地図が上下に動かないようにする
@@ -1054,11 +1214,12 @@ function renderView() {
   $('back-btn').hidden = !state.selected;
   $('next-btn').classList.toggle('is-off', nextIdx < 0);
   $('next-btn').dataset.next = String(nextIdx);
-  $('view-caption').innerHTML = cap;
+  $('view-caption').innerHTML = state.data === 'ok' ? cap + stale : cap;
   $('sky-caption').innerHTML = `<b>${esc(state.place.name)}</b>の空　${when}${bright}`;
   // 何の時刻か分かるよう「地図の時刻」と添える（地図と空の図は、この時刻の位置を出している）
   $('slider-time').textContent = `地図の時刻 ${nightKey(t) === nightKey(state.anchor) ? '' : `${mdShort(t)} `}${hm(t)}`;
   $('time-slider').value = String(Math.round(state.offset));
+  markNowBtn(state.live && state.data === 'ok');
   renderSky(snap, t);
   renderSkyList(snap);
   renderMap(snap, t);
@@ -1073,6 +1234,7 @@ function stopPlay() {
 }
 function togglePlay() {
   if (state.playTimer) { stopPlay(); return; }
+  state.live = false;
   // 選んだ回があれば、その回の始まりから終わりまでを再生する
   const from = state.selected ? (state.selected.start.t - state.anchor) / 60000 - 1 : -180;
   const to = state.selected ? Math.min(180, (state.selected.end.t - state.anchor) / 60000 + 1) : 180;
@@ -1086,17 +1248,57 @@ function togglePlay() {
   }, 100);
 }
 
+// 「いま」を見ているあいだ、地図と空の図を時間に合わせて動かす（2026-12-06 オーナー判断。「リアルタイム」「位置」で探して来た人に、
+// 開いた時刻で止まった点ではなく、いまの位置を見せるため。ISS は5分で約2,300km進む）。
+// 2秒ごと（ISS は約15km、日本のまわりを出した地図で数px進む）。地図か空の図が画面に出ていないとき・ほかのタブにいるときは描かない
+// （電池を使わないため。スマホで下の「よくある質問」を読んでいるときに「空に出ている衛星」の行が増減して、読んでいる文が動かないように）
+const LIVE_MS = 2000;
+const onScreen = new Set();
+function liveTick() {
+  if (!state.live || state.data !== 'ok' || document.hidden) return;
+  // 開いたまま30分たったら、一覧・夜のタブもいまの時刻で取り直す（地図だけ今で一覧に終わった回が残らないように。2026-12-06 sat-reviewer の指摘）
+  refreshIfStale(true);
+  if (onScreen.size === 0) return;
+  renderView(); // renderView が時刻をいまにする
+}
+function startLive() {
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => (e.isIntersecting ? onScreen.add(e.target) : onScreen.delete(e.target)));
+      liveTick(); // 画面に入ったら、すぐいまの位置にする
+    }, { rootMargin: '-60px 0px 0px 0px' });
+    // 見張るのは図そのもの（節全体だと、下の一覧や「よくある質問」を読んでいるあいだも描き直してしまう）。
+    // 上の移動ボタンの帯（約60px）の裏に隠れている分は数えない
+    io.observe($('map'));
+    io.observe(document.querySelector('figure.sky'));
+  } else {
+    onScreen.add($('map'));
+  }
+  setInterval(liveTick, LIVE_MS);
+  document.addEventListener('visibilitychange', liveTick);
+}
+// 「いま」を見ているあいだは「✓ 今」と黄色の枠（「✓ 現在地」と同じ形）。押すたびに今へ戻すボタンなので、切り替え（aria-pressed）にはしない
+function markNowBtn(on) {
+  const b = $('now-btn');
+  if (b.classList.contains('is-current') === on) return;
+  b.classList.toggle('is-current', on);
+  b.innerHTML = on ? '<span class="geo-check" aria-hidden="true">✓</span>今' : '今';
+  b.setAttribute('aria-label', on ? '今の時刻（地図と空の図は時間に合わせて動いています）' : '今の時刻にする（地図と空の図）');
+}
+
 // ---------- 起動 ----------
-function setBaseTime(ms) {
+function setBaseTime(ms, quiet = false) {
   stopPlay();
   state.baseTime = ms;
   state.anchor = ms;
   state.offset = 0;
+  state.live = true;
   state.selected = null;
-  state.night = currentNightKey(ms);
+  // 目立たない取り直しのあいだは、見ている夜をそのままにする（前の一覧が出たままなので。結果が届いたら、なくなった夜だけ今夜に替える）
+  if (!quiet) state.night = currentNightKey(ms);
   if (state.onlySat) state.jumpToSat = true; // 1機に絞っているときは、その衛星が見える最初の夜を選び直す
   updateSummary();
-  requestPasses();
+  requestPasses(quiet);
   renderView();
 }
 
@@ -1107,8 +1309,10 @@ function showDataAge(data) {
   const t = Date.parse(data.updated);
   const iss = data.sats.find((o) => o.NORAD_CAT_ID === 25544);
   const epoch = iss ? Date.parse(`${iss.EPOCH}Z`) : NaN;
+  state.dataDays = null; // 下で計算する（地図の説明に「位置がずれていることがあります」と添えるため）
   el.textContent = `軌道データの取得：${Number.isFinite(t) ? `${md(t)} ${hm(t)}` : '日時不明'}（${state.sats.length}機。自動で1日3回取り直しています）`; // 取り直す仕組みは .github/workflows/update-data.yml（2026-10-07 オーナー判断で「1日3回」を添えた。時刻は GitHub の都合でずれるので書かない）
   const days = Number.isFinite(epoch) ? (Date.now() - epoch) / 86400000 : Infinity;
+  state.dataDays = days;
   if (days > 10) {
     warn.textContent = `軌道データが${Number.isFinite(days) ? `${Math.floor(days)}日前` : '古い'}ものです。予報の時刻や方角が大きくずれている可能性があります。`;
   } else if (days > 3) {
@@ -1216,6 +1420,7 @@ async function start() {
   });
   $('time-slider').addEventListener('input', (e) => {
     stopPlay();
+    state.live = false;
     state.offset = +e.target.value;
     renderView();
   });
@@ -1227,6 +1432,7 @@ async function start() {
     state.selected = null;
     state.anchor = Date.now();
     state.offset = 0;
+    state.live = true;
     if (had) keepViewWhile(renderPasses);
     renderView();
     // 外したことは画面では地図の線が消えるだけなので、読み上げで伝える
@@ -1276,6 +1482,7 @@ async function start() {
     return;
   }
   setBaseTime(state.baseTime);
+  startLive();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshIfStale(); });
   window.addEventListener('pageshow', refreshIfStale);
 }

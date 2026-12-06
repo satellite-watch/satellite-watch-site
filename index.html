@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>今日・今夜見える人工衛星とISSの時間と方角 | 人工衛星みえる予報</title>
-<meta name="description" content="日本の地名を入れると、その場所から今日・今夜見える人工衛星（ISS・天宮など）の時間と方角がわかります。">
+<meta name="description" content="日本の地名を入れると、その場所から今日・今夜見える人工衛星（ISS・天宮など）の時間と方角がわかります。いまどこの上空にいるか（リアルタイムの位置）も地図で見られます。">
 <!-- 色は css/style.css の --bg と同じ値にする（ここは仕組み上、変数が使えない） -->
 <link rel="canonical" href="https://satellite-watch.jp/">
 <!-- Google Search Console の所有権の確認（2026-10-09。URL プレフィックス https://satellite-watch.jp/ 、HTML タグの方法）。消すと確認が外れる -->
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="人工衛星みえる予報">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:title" content="今日・今夜見える人工衛星とISSの時間と方角 | 人工衛星みえる予報">
-<meta property="og:description" content="日本の地名を入れると、その場所から今日・今夜見える人工衛星（ISS・天宮など）の時間と方角がわかります。">
+<meta property="og:description" content="日本の地名を入れると、その場所から今日・今夜見える人工衛星（ISS・天宮など）の時間と方角がわかります。いまどこの上空にいるか（リアルタイムの位置）も地図で見られます。">
 <meta property="og:url" content="https://satellite-watch.jp/">
 <meta property="og:image" content="https://satellite-watch.jp/img/ogp.png">
 <meta property="og:image:width" content="1200">
@@ -179,11 +179,23 @@
   <section id="faq" class="wrap faq" aria-labelledby="h-faq">
     <h2 id="h-faq" class="card-title">よくある質問</h2>
     <div class="faq-list">
-      <!-- 質問だけ見せ、押すと答えが開く（2026-10-05 オーナー判断。5問とも最初は閉じる。プログラムは使わない） -->
+      <!-- 質問だけ見せ、押すと答えが開く（2026-10-05 オーナー判断。2026-12-06 に1問足して6問。どれも最初は閉じる。プログラムは使わない） -->
       <details>
         <summary><h3>ISS（国際宇宙ステーション）は肉眼で見えますか？</h3></summary>
         <p>見えます。条件がよければ木星くらい（−2等級）の明るさになり、真上近くを通るときは金星や木星より明るく見えることもあります。ISS は点滅せず、明るい光のまま空をすーっと動いていきます。飛行機は点滅したり、赤や青の光がついていたりするので見分けられます。双眼鏡は見える範囲が狭く見逃しやすいので、まずは肉眼で探すのがおすすめです。</p>
         <p>ただし、毎日見えるわけではありません。見える時刻は日ごとに変わり、見える回のない日が何日も続くこともあります。そのあいだは、一覧に ISS が出ません。ISS だけの予報は<a href="iss.html">「ISS が見える時間」のページ</a>でも見られます。見つけるコツは、読み物<a href="yomimono-iss.html">「ISS（国際宇宙ステーション）を肉眼で見るには」</a>にまとめています。</p>
+      </details>
+
+      <!-- 2026-12-06 オーナー判断で足した（Search Console で「issの位置」「人工衛星 リアルタイム」の検索があったため）。
+           出典：高さ約400km＝JAXA「国際宇宙ステーション（ISS）とは」（https://humans-in-space.jaxa.jp/iss/about/ 「運用高度約400km」）、
+           約90分で1周・1日16周＝NASA「International Space Station Facts and Figures」（https://www.nasa.gov/international-space-station/space-station-facts-and-figures/ ）。
+           「日本の上空も数分で」はこのサイトの計算（真下の地点が秒速約7.2kmで、約3,000kmを約7分）。速さの数字は、JAXA のページに記載がなく NASA は秒速5マイルのため出さない。
+           色と地図の動きは js/app.js（renderMap・state.live）のとおり。2026-12-06 sat-reviewer で点検 -->
+      <details>
+        <summary><h3>ISS（国際宇宙ステーション）はいまどこにいますか？</h3></summary>
+        <p>このページの<a href="#view">「衛星の位置の地図」</a>で見られます。地図の右上の「ISS の位置へ」を押すと、地図の真ん中に ISS が来ます。地図は最初、選んでいる場所のまわりを出しているので、ISS は地図の外にいることが多いです。戻すときは、その下に出る「選んでいる場所へ」を押します。ISS は「ISS」と名前の札がついた点で、最初の色分けでは、選んでいる場所から見えるときは橙、それ以外は灰色です。</p>
+        <p>点はいまの時刻に合わせて自動で動き、そのあいだ「今」ボタンは「✓ 今」になります。時刻のつまみや ▶︎ を使ったり、一覧の回を選んだりすると止まり、「今」を押すとまた動きます。</p>
+        <p>ISS は高さ約400kmのところを、約90分で地球を1周しています（1日に約16周）。日本の上空も数分で通り過ぎます。真上近くにいても、空が明るい時間や、地球の影に入っているときは見えません。見える時間は、一覧か<a href="iss.html">「ISS が見える時間」のページ</a>で確かめてください。地図の位置は、1日3回取り直している軌道データをもとにした計算です。</p>
       </details>
 
       <details>

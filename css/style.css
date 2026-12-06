@@ -297,7 +297,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 @media (pointer: coarse) { .map-touch-note { display: block; } }
 .timebar { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
 .timebar .btn { min-width: 48px; padding: 8px; }
-#now-btn { margin-left: 6px; } /* 時刻の表示と離して、ボタンだと分かるように */
+#now-btn { margin-left: 6px; min-width: 60px; } /* 時刻の表示と離して、ボタンだと分かるように。「✓ 今」になっても幅を変えない（つまみの長さが変わらないように） */
 #time-slider { flex: 1; min-width: 0; height: 44px; accent-color: var(--accent); }
 .slider-time { font-variant-numeric: tabular-nums; font-size: 15px; min-width: 7.5em; text-align: right; }
 
@@ -389,6 +389,14 @@ p.legend { display: flex; margin-left: 0; }
 .leaflet-bar a:last-child, .leaflet-touch .leaflet-bar a:last-child { border-bottom: 0; }
 .leaflet-bar a:hover, .leaflet-bar a:focus { background: var(--surface-2); color: var(--text); }
 .leaflet-bar a.leaflet-disabled { background: var(--surface); color: var(--shadow-sat); }
+/* 地図の右上の「ISS の位置へ」（2026-12-06 オーナー判断）。地図の上に乗るので塗りは地図の部品（＋−）と同じ面の色。枠だけのボタン（主な操作の黄色にはしない） */
+.leaflet-control .map-goto { min-height: 44px; min-width: 0; padding: 8px 12px; font-size: 15px; white-space: normal; text-align: right; background: var(--surface); } /* 名前と「の位置へ」はそれぞれ折り返さない（.nowrap）。足りないときだけその間で2行に折れる */
+.leaflet-control .map-goto:hover:not(:disabled) { background: var(--surface-2); }
+.map-goto-box { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; } /* 「選んでいる場所へ」は下に出し入れするので、「ISS の位置へ」の位置は動かない */
+.map-goto[hidden] { display: none; }
+#map .leaflet-top.leaflet-right { max-width: calc(100% - 66px); } /* 右上のボタンが左上の＋−（左から約56px）に重ならないように */
+/* とても狭い画面（320px で文字を150%など）では、左上の＋−とぶつからないよう詰める（2026-12-06 sat-designer の指摘） */
+@media (max-width: 299px) { .leaflet-control .map-goto { font-size: 14px; padding: 8px 10px; } }
 .leaflet-tooltip { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); box-shadow: none; font-size: 14px; }
 .leaflet-tooltip-top::before { border-top-color: var(--line-strong); }
 .leaflet-tooltip-bottom::before { border-bottom-color: var(--line-strong); }
