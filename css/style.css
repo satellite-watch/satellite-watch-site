@@ -358,7 +358,8 @@ p.legend { display: flex; margin-left: 0; }
 /* 凡例の点の大きさも図に合わせる（見えない＝小さい、宇宙ステーション＝大きい）。色の見分けが苦手な人の手がかりに */
 .legend .dot-shadow { width: 7px; height: 7px; }
 .legend .dot-station { width: 12px; height: 12px; }
-.line-track { display: inline-block; width: 18px; height: 3px; border-radius: 2px; background: var(--accent); margin-right: 4px; vertical-align: 3px; }
+.line-track { position: relative; display: inline-block; width: 18px; height: 3px; border-radius: 2px; background: var(--accent); margin-right: 10px; vertical-align: 3px; }
+.line-track::after { content: ""; position: absolute; right: -6px; top: -4px; border-left: 8px solid var(--accent); border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent; } /* 見本にも進む向きの三角（地図と空の図の通り道と同じ） */
 
 /* 地図の色分けの切り替え */
 .colormode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 8px; font-size: 15px; }

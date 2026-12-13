@@ -901,12 +901,15 @@ function renderSkyList(snap) {
 
 // ---------- 地図 ----------
 let map, observerMarker, observerCircle, trackLine;
+let trackArrows = []; // 通り道の進む向きの三角（2026-12-13 オーナーの提案）
 let lastMap = null; // 最後に描いた時刻の衛星の位置（地図を動かしたときに置き直すため）
 const satMarkers = new Map();
 
 // 点を描く係。地図の部品は「最後に止まったときの画面のまわり」しか描かないので、
 // 動かしている最中も描く範囲を置き直す（下の move の処理）
 let dotRenderer;
+// 通り道は SVG で描く（進む向きの三角を、線に沿った向きのまま拡大・縮小できるように。canvas では矢じりの仕組みが使えない）
+let trackRenderer;
 
 function initMap() {
   // canvas で描くと「点のまわり何pxまで反応するか」（tolerance）を決められる。
@@ -920,6 +923,9 @@ function initMap() {
     scrollWheelZoom: false,
   })
     .setView([state.place.lat, state.place.lon], window.matchMedia('(min-width: 960px)').matches ? 4 : 3);
+  // 通り道と三角は、点（400）より下の層に描く（選んだ衛星の点に線が斜めに通って「⊘」に見えないように。2026-12-13 sat-designer）
+  map.createPane('track').style.zIndex = 390;
+  trackRenderer = L.svg({ padding: 0.5, pane: 'track' });
   setupTwoFingerMap();
   L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {
     attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>',
@@ -937,6 +943,7 @@ function initMap() {
     requestAnimationFrame(() => {
       queued = false;
       dotRenderer._update(); // Leaflet 1.9 の内部の処理。版を上げるときは動作を確かめる
+      if (trackRenderer._map) trackRenderer._update(); // 通り道（SVG）も同じく置き直す
       updateObserverOnMap(false);
       renderMap(lastMap.snap, lastMap.t);
     });
@@ -1142,6 +1149,8 @@ function renderMap(snap, viewTime) {
   }
 
   if (trackLine) { trackLine.remove(); trackLine = null; }
+  trackArrows.forEach((a) => a.remove());
+  trackArrows = [];
   if (state.selected) {
     const sat = state.satById.get(state.selected.satId);
     const BEFORE = 45; // 通り道は、地図の時刻の45分前から90分後まで（1分ごと）
@@ -1160,8 +1169,37 @@ function renderMap(snap, viewTime) {
       const shift = nearLon(here[1]) - here[1];
       line.forEach((q) => { q[1] += shift; });
     }
-    trackLine = L.polyline(line, { color: colVis, weight: 2, opacity: 0.8, interactive: false }).addTo(map);
+    trackLine = L.polyline(line, { color: colVis, weight: 2, opacity: 0.8, interactive: false, renderer: trackRenderer }).addTo(map);
+    // 進む向きを三角で示す（地図だけで動きの向きが分かるように。2026-12-13 オーナーの提案。空の図の通り道の三角と同じ考え）。
+    // 地図の時刻の3分後から5分ごと（前後とも）に置く。見える範囲の円の中にも1つ入りやすい間隔。衛星の点と重ならないよう、ちょうど地図の時刻には置かない。
+    // 1分ぶんの短い線の終わりに SVG の矢じり（marker）を付けると、地図を拡大・縮小しても向きが線に沿ったままになる
+    addTrackArrowDef(trackLine, colVis);
+    for (let i = 0; i + 1 < line.length; i++) {
+      if (((i - BEFORE) % 5 + 5) % 5 !== 2) continue; // 矢じりは line[i+1] に付くので、ここで「2」にすると3分後・2分前…に置かれる
+      const seg = L.polyline([line[i], line[i + 1]], { stroke: false, fill: false, interactive: false, renderer: trackRenderer }).addTo(map);
+      seg.getElement()?.setAttribute('marker-end', 'url(#track-arrow)');
+      trackArrows.push(seg);
+    }
   }
+}
+// 通り道の矢じりの形（地図の SVG に1回だけ入れる。色は通り道と同じ）
+function addTrackArrowDef(line, color) {
+  const svg = line.getElement()?.ownerSVGElement;
+  if (!svg) return;
+  let mk = svg.querySelector('#track-arrow');
+  if (!mk) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const defs = document.createElementNS(NS, 'defs');
+    mk = document.createElementNS(NS, 'marker');
+    Object.entries({ id: 'track-arrow', viewBox: '0 0 10 10', refX: '5', refY: '5', markerWidth: '16', markerHeight: '16', markerUnits: 'userSpaceOnUse', orient: 'auto' })
+      .forEach(([k, v]) => mk.setAttribute(k, v));
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', 'M1,1 L9,5 L1,9 z');
+    mk.appendChild(path);
+    defs.appendChild(mk);
+    svg.insertBefore(defs, svg.firstChild);
+  }
+  mk.firstChild.setAttribute('fill', color);
 }
 
 // ---------- 空の図と地図をまとめて描き直す ----------
@@ -1203,7 +1241,7 @@ function renderView() {
     cap = '<span class="msg is-error">軌道データを読み込めませんでした。ページを読み込み直してください。</span>';
   } else if (state.selected) {
     const sat = state.satById.get(state.selected.satId);
-    cap += `<br><span class="hint">選んだ回：${esc(displayName(sat))}（${hm(state.selected.start.t)}〜${hm(state.selected.end.t)}）。黄色の線が通り道です。▶︎を押すと動きを見られます。</span>`;
+    cap += `<br><span class="hint">選んだ回：${esc(displayName(sat))}（${hm(state.selected.start.t)}〜${hm(state.selected.end.t)}）。黄色の線が通り道で、線の上の三角の向きに進みます。▶︎を押すと動きを見られます。</span>`;
   } else {
     // 回を選んでいないとき：いまの絞り込みに合う衛星が見えていなければ、次に見える回を案内する
     // （ISS・天宮のページで、ほかの衛星が見えている夕方にも「次の ISS」を出すため、絞り込みに合う衛星だけで調べる）
