@@ -141,7 +141,6 @@ input[type="search"] {
 .msg.is-error::before, .sum-msg:not(:empty)::before, .warn::before { content: "\26A0\FE0E  "; color: var(--station); }
 .sum-msg { display: block; color: var(--text); }
 #place-notice { display: none; } /* 仮の場所の案内の枠は PC だけ（スマホ・タブレットは「場所」の要約の1行で伝える。2026-12-13） */
-.filters-note { margin: 0 0 12px; }
 .notice { margin: 0 0 12px; padding: 8px 12px; font-size: 15px; color: var(--text); border-left: 3px solid var(--link); background: var(--surface-2); }
 .warn { margin: 8px 0 0; padding: 6px 10px; font-size: 15px; color: var(--text); border-left: 3px solid var(--station); background: var(--surface-2); }
 
@@ -282,6 +281,7 @@ body[data-sat] .sat-only-none { margin-top: 0; }
 .palt { font-feature-settings: "palt"; } /* かっこの前の空きを詰める（リンクの下線がかっこの前の空きから始まらないように） */
 .tag-short { color: var(--text); border: 1px dashed var(--text-dim); font-weight: 700; } /* 夜のスマホでも点線が見えるよう明るい灰色。この回の判定なので、ほかの判定の目印と同じ太字 */
 .pass-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+.pass-cue { margin-left: auto; min-width: 7.5em; text-align: right; font-size: 14px; font-weight: 600; color: var(--link); white-space: nowrap; } /* 幅は「通り道を見る ▾」にそろえる（選んで「閉じる ▴」になっても札の高さが変わらないように） */ /* 押せることを伝える印。目印の行の右端に置き、札の高さを増やさない */
 .pass-origin { display: block; margin-top: 6px; font-size: 14px; color: var(--text-dim); line-height: 1.6; }
 .tip-origin { color: var(--text-dim); font-size: 13px; }
 .pass-purpose { display: block; font-size: 14px; color: var(--text-dim); line-height: 1.6; }

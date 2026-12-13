@@ -505,8 +505,6 @@ function renderPassesInner() {
     return;
   }
   if (state.onlySat) updateSatOnlyBar();
-  // この先の夜に押せる回が1つもないときは、「回を押すと…」の案内を出さない
-  $('notice-pick').hidden = !nightKeys().some((k) => filteredPasses(k).length > 0);
   const label = nightLabel(state.night);
   if (list.length === 0) {
     // どの絞り込みを外せば回が出るかを、1つずつ試して案内する
@@ -566,11 +564,14 @@ function renderPassesInner() {
     // （大見出しと下の「〜について」と重なるため。2026-12-13 オーナー判断）
     // 読み上げで時刻と名前が続けて読まれないよう、見えない「、」を挟む（2026-12-13 sat-reviewer）
     const name = `<span class="sr-only">、</span>` + (FIXED_SAT ? `<span class="sr-only">${esc(displayName(sat))}</span>` : `<span class="pass-name">${esc(displayName(sat))}</span>`);
+    // 押せることを札そのもので伝える印（2026-12-13 オーナー判断。前は一覧の上の「回を押すと、地図と空の図に通り道が出ます。」で伝えていた）。
+    // 押すと札が開き、下に「地図で通り道を見る」が出る。もう一度押すと閉じる。言葉と矢印は「変える ▾／閉じる ▴」と同じ考え
+    const cue = `<span class="sr-only">、</span><span class="pass-cue">${pressed ? '閉じる' : '通り道を見る'}<span aria-hidden="true">${pressed ? ' ▴' : ' ▾'}</span></span>`;
     return `<li><button type="button" class="pass" data-i="${i}" aria-pressed="${pressed}">
       <span class="pass-when">${esc(whenWord(p.start.t))}</span>
       <span class="pass-head"><span class="pass-time">${hm(p.start.t)}〜${hm(p.end.t)}</span>${name}</span>
       <span class="pass-route">${minsText}。${routeText(p)}</span>
-      ${tags ? `<span class="pass-tags">${tags}</span>` : ''}
+      <span class="pass-tags">${tags}${cue}</span>
       ${FIXED_SAT ? '' : `<span class="pass-origin">${origin}</span>
       <span class="pass-purpose">目的：${esc(sat.purpose)}</span>`}
     </button>${pressed ? `<button type="button" class="btn pass-map">地図で通り道を見る</button>${zukanLink(sat)}` : ''}</li>`;
