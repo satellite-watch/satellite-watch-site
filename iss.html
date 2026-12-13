@@ -82,10 +82,13 @@
   </section>
 
   <section id="passes" class="card passes" aria-labelledby="h-passes">
+    <!-- 見出しと帯を1つの行にまとめる。宇宙ステーションのページで帯がボタンだけのときは、見出しの右に並ぶ（2026-12-13 sat-designer の点検） -->
+    <div class="passes-head">
     <h2 id="h-passes" class="card-title" tabindex="-1">見える日と時刻</h2>
-    <div id="sat-only" class="sat-only" hidden>
-      <p><b id="sat-only-name"></b>の見える時間だけを表示中<span id="sat-only-low">（低い回も含みます）</span><span id="sat-only-none" class="sat-only-none" hidden></span><span id="sat-only-place" class="sat-only-place" hidden>いまは仮に東京（千代田区）から見た時刻と方角です。<a href="#controls">見る場所を選ぶ</a></span></p>
+    <div id="sat-only" class="sat-only is-bare" hidden>
+      <p><span class="sat-only-lead"><b id="sat-only-name"></b>の見える時間だけを表示中<span id="sat-only-low">（低い回も含みます）</span></span><span id="sat-only-none" class="sat-only-none" hidden></span><span id="sat-only-place" class="sat-only-place" hidden>いまは仮に東京（千代田区）から見た時刻と方角です。<a href="#controls">見る場所を選ぶ</a></span></p>
       <a id="sat-only-clear" class="btn btn-ghost" href="index.html">ほかの衛星も見る</a>
+    </div>
     </div>
     <div id="night-tabs" class="night-tabs" role="group" aria-label="日付"></div>
     <!-- 絞り込みは、スマホ・タブレットでは畳める（2026-10-07 オーナー判断）。最初は閉じておく（2026-12-13 オーナー判断。最初の回の札を早く見せるため。

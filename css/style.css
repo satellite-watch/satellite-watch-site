@@ -195,6 +195,19 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .msg.is-notice { color: var(--text); }
 @media (max-width: 359px) { .sat-only { flex-wrap: wrap; } .sat-only .btn { width: 100%; } }
 .sat-only .btn { flex: none; min-width: 0; font-size: 15px; }
+/* 宇宙ステーションのページ：大見出しと同じことを言う帯の文は出さない（2026-12-13 オーナー判断）。
+   知らせ（7夜とも見えない・低い回だけ）がないときは、黄色の帯をやめて「ほかの衛星も見る」のボタンだけにする */
+body[data-sat] .sat-only-lead { display: none; }
+body[data-sat] .sat-only-none { margin-top: 0; }
+.sat-only.is-bare { padding: 0; margin: 0; background: none; border: 0; justify-content: flex-end; }
+.sat-only.is-bare p { display: none; }
+.sat-only.is-bare .btn { width: auto; } /* 320px でも幅いっぱいにしない（出口のボタンが主な操作に見えないように） */
+/* 見出しと帯の行。帯が黄色の箱のときは見出しの下の段に横幅いっぱいで、ボタンだけのときは見出しの右に並ぶ（入らなければ次の行の右へ） */
+.passes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+.passes-head .card-title { margin-bottom: 0; }
+.passes-head .sat-only:not(.is-bare) { flex-basis: 100%; margin: 0; }
+.passes-head .sat-only.is-bare { margin-left: auto; }
+@media (max-width: 359px) { .cap-sat { display: none; } }
 /* 1つずつ横幅いっぱいに縦に並べ、名前と説明がそれぞれ1行に収まるようにする */
 .filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
 /* 絞り込みの要約と「変える／閉じる」（スマホ・タブレット）。「場所と日時」の要約と同じ形 */
@@ -272,7 +285,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .tip-origin { color: var(--text-dim); font-size: 13px; }
 .pass-purpose { display: block; font-size: 14px; color: var(--text-dim); line-height: 1.6; }
 .pass-route { display: block; margin: 6px 0 0; font-size: 16px; color: var(--text); line-height: 1.6; } /* いちばん大事な「どの方角」なので、時刻・名前のすぐ下に白い字で（2026-12-13） */
-.pass-route b { color: var(--text); font-weight: 700; } /* 白い文の中で方角が一段強く見えるように（2026-12-13） */
+.pass-route b { color: var(--text); font-weight: 700; font-feature-settings: "palt"; } /* 白い文の中で方角が一段強く見えるように（2026-12-13） */
 /* 最後の行に1文字だけ残らないように（対応していないブラウザでは今までどおり折れるだけ） */
 .pass-route, .pass-origin, .pass-purpose, .hint, .sky-list .kind, .contact-note { text-wrap: pretty; }
 /* 選んだ回の札のすぐ下に出す「地図で通り道を見る」。札と同じ幅にして、札の続きに見せる */

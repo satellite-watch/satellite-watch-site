@@ -440,7 +440,7 @@ function updateSatOnlyBar() {
   const none = !state.computing && !keys.some((k) => filteredPasses(k).length > 0);
   // 7夜とも見えないときは、帯の中で知らせる（一覧の上の案内文は、スマホでは画面の外になりやすいため）。
   // 低い回しかないときも、見やすい回がいつからかを帯で知らせる
-  const lowOnly = !none && state.aheadEasyOnly && Array.isArray(state.ahead);
+  const lowOnly = !state.computing && !none && state.aheadEasyOnly && Array.isArray(state.ahead);
   $('sat-only-low').hidden = state.minEl > 10 || lowOnly; // 低い回しかないときは、すぐ下の文と重なるので出さない
   $('sat-only-none').innerHTML = none ? `${satNoneText()}${aheadText()}`
     : lowOnly ? `この先${keys.length}夜は、低い空を通る回だけです。${aheadText()}` : '';
@@ -448,6 +448,8 @@ function updateSatOnlyBar() {
   // 場所をまだ選んでいない人（図鑑から初めて来た人）には、仮に東京の予報だと帯でも伝える（一覧へ移ると上の案内が見えなくなるため）。
   // 宇宙ステーションのページは一覧へ移らず、すぐ上の「場所」の要約（PC は案内の枠）で伝わっているので出さない（2026-10-08 オーナー判断。同じ案内が2回続かないように）
   $('sat-only-place').hidden = !state.firstVisit || !!FIXED_SAT;
+  // 宇宙ステーションのページは、知らせがないとき帯をボタンだけにする（帯の文は大見出しと同じことなので出さない。2026-12-13 オーナー判断）
+  $('sat-only').classList.toggle('is-bare', !!FIXED_SAT && !(none || lowOnly));
 }
 
 // スマホでは一覧が地図より上にあるので、一覧が画面より上に流れているときに作り直すと、長さが変わったぶん地図が上下に飛ぶ。
@@ -497,6 +499,7 @@ function renderPassesInner() {
   if (state.computing) { // 計算が終わるまでは「回がない」と言わない
     status.textContent = '計算しています…';
     $('pass-list').innerHTML = '';
+    if (state.onlySat) updateSatOnlyBar(); // 前の場所の「次は○日ごろから」を残さない（2026-12-13 sat-reviewer の指摘）
     return;
   }
   if (state.onlySat) updateSatOnlyBar();
@@ -556,14 +559,17 @@ function renderPassesInner() {
     // 日本語の名前がある衛星（宇宙ステーション・「H-IIAロケットの一部」など）は名前で分かるので種類を出さない（「空に出ている衛星」と同じ基準）
     const origin = originHtml(sat, !sat.jp);
     const pressed = state.selected === p;
-    // 札の中は「いつ → 時刻・名前 → どの方角 → 目印 → 種類・国・年 → 目的」の順（答えを上に。2026-12-13 sat-designer の点検）
+    // 札の中は「いつ → 時刻・名前 → どの方角 → 目印 → 種類・国・年 → 目的」の順（答えを上に。2026-12-13 sat-designer の点検）。
+    // 宇宙ステーションのページはページ全体がその1機の予報なので、名前は読み上げだけにし、国・年と目的は出さない
+    // （大見出しと下の「〜について」と重なるため。2026-12-13 オーナー判断）
+    const name = FIXED_SAT ? `<span class="sr-only">${esc(displayName(sat))}</span>` : `<span class="pass-name">${esc(displayName(sat))}</span>`;
     return `<li><button type="button" class="pass" data-i="${i}" aria-pressed="${pressed}">
       <span class="pass-when">${esc(whenWord(p.start.t))}</span>
-      <span class="pass-head"><span class="pass-time">${hm(p.start.t)}〜${hm(p.end.t)}</span><span class="pass-name">${esc(displayName(sat))}</span></span>
+      <span class="pass-head"><span class="pass-time">${hm(p.start.t)}〜${hm(p.end.t)}</span>${name}</span>
       <span class="pass-route">${minsText}。${routeText(p)}</span>
       ${tags ? `<span class="pass-tags">${tags}</span>` : ''}
-      <span class="pass-origin">${origin}</span>
-      <span class="pass-purpose">目的：${esc(sat.purpose)}</span>
+      ${FIXED_SAT ? '' : `<span class="pass-origin">${origin}</span>
+      <span class="pass-purpose">目的：${esc(sat.purpose)}</span>`}
     </button>${pressed ? `<button type="button" class="btn pass-map">地図で通り道を見る</button>${zukanLink(sat)}` : ''}</li>`;
   }).join('');
   updateToTop(); // 日付を変えて一覧が短くなったとき、ボタンが残らないように
@@ -1180,7 +1186,8 @@ function renderView() {
   // 1行に収める（つまみに触れて「いま」が終わったときに行数が変わり、地図とつまみが跳ばないように。2026-12-06 sat-designer の指摘）。
   // 「いま」で今日と分かり、空の図の見出しにも日付が出るので、日付は省く
   const live = state.live && state.data === 'ok';
-  const head = live ? `いま ${hm(t)} の衛星の位置<span class="nowrap">（自動で動きます）</span>` : `${when} の衛星の位置`;
+  // 幅が359px以下では「衛星の」を省き、「いま」の説明を1行に収める（行数が変わると、つまみに触れた瞬間に地図が跳ぶため。2026-12-13 sat-designer）
+  const head = live ? `いま ${hm(t)} の<span class="cap-sat">衛星の</span>位置<span class="nowrap">（自動で動きます）</span>` : `${when} の衛星の位置`;
   const bright = snap.sunEl > SUN_LIMIT ? '<br><span class="hint">空が明るい時間なので、衛星は見えません。</span>' : '';
   // 軌道データが3日より古いときは、地図のそばでも伝える（説明文で「リアルタイムの位置」とうたっているため。2026-12-06 sat-reviewer の指摘）
   const stale = live && state.dataDays > 3 ? '<br><span class="hint">軌道データが古いため、位置がずれていることがあります。</span>' : '';
