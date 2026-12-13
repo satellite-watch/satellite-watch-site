@@ -83,11 +83,12 @@
       <button type="button" id="sat-only-clear" class="btn btn-ghost">解除</button>
     </div>
     <div id="night-tabs" class="night-tabs" role="group" aria-label="日付"></div>
-    <!-- 絞り込みと案内は、スマホ・タブレットでは「閉じる」で畳める（2026-10-07 オーナー判断）。最初は開いておく（絞れること・回を押せることに気づけるように。同日オーナー判断）。日付のタブは畳まない。PC はいつも開いている -->
-    <div id="filters-box" class="filters-box">
+    <!-- 絞り込みは、スマホ・タブレットでは畳める（2026-10-07 オーナー判断）。最初は閉じておく（2026-12-13 オーナー判断。最初の回の札を早く見せるため。
+         要約と「変える ▾」で絞れることは分かる。前は「最初は開いておく」だった）。日付のタブは畳まない。PC はいつも開いている -->
+    <div id="filters-box" class="filters-box is-collapsed">
       <div class="filters-summary">
         <p>絞り込み：<b id="filters-sum"><span class="nowrap">明るい衛星だけ</span><span class="sr-only">、</span><br><span class="nowrap">見やすい回だけ</span></b></p>
-        <button type="button" id="filters-toggle" class="btn btn-ghost toggle-btn" aria-expanded="true" aria-controls="filters-body"><span class="sr-only">絞り込みを</span><span id="filters-toggle-label">閉じる</span><span id="filters-toggle-arrow" aria-hidden="true"> ▴</span></button>
+        <button type="button" id="filters-toggle" class="btn btn-ghost toggle-btn" aria-expanded="false" aria-controls="filters-body"><span class="sr-only">絞り込みを</span><span id="filters-toggle-label">変える</span><span id="filters-toggle-arrow" aria-hidden="true"> ▾</span></button>
       </div>
       <div id="filters-body" class="filters-body">
       <div class="filters" role="group" aria-label="絞り込み">
@@ -95,10 +96,11 @@
         <label class="chip"><input type="checkbox" id="only-easy" checked><span><b class="chip-title">見やすい回だけ</b><small class="chip-sub">高さ40°以上<span class="nowrap">（ISS・天宮は25°以上）</span></small></span></label>
         <label class="chip"><input type="checkbox" id="only-stations"><span><b class="chip-title">宇宙ステーションだけ</b><small class="chip-sub">ISS・天宮（とても明るい）</small></span></label>
       </div>
-      <!-- 案内は枠の箱にせず、1行の文にする（チェックの箱と似て押せる物に見えたため。2026-12-13 sat-designer の点検）。宇宙ステーションの25°はチェックの説明に入れた -->
-      <p id="notice-pick" class="hint filters-note">回を押すと、地図と空の図に通り道が出ます。</p>
       </div>
     </div>
+    <!-- 案内は枠の箱にせず、1行の文にする（チェックの箱と似て押せる物に見えたため。2026-12-13 sat-designer の点検）。宇宙ステーションの25°はチェックの説明に入れた。
+         絞り込みを畳んでいても見えるよう、畳む部分の外に置く（回を押せることに気づけるように） -->
+    <p id="notice-pick" class="hint filters-note">回を押すと、<span class="nowrap">地図と空の図に</span><span class="nowrap">通り道が出ます。</span></p>
     <p id="data-warn" class="warn" hidden></p>
     <p id="passes-status" class="msg" role="status">軌道データを読み込んでいます…</p>
     <button type="button" id="filter-undo" class="btn btn-ghost filter-undo" hidden></button>

@@ -530,10 +530,14 @@ function renderPassesInner() {
   } else {
     // 開いた時刻が夜の途中なら、そこから後の分だけだと分かるようにする
     const noon = nightNoon(state.night);
-    const range = state.baseTime > noon
-      ? `${md(state.baseTime)} ${hm(state.baseTime)}以降〜${jstParts(state.baseTime).h < 12 ? '朝' : '翌朝'}`
-      : `${md(noon)}の夕方〜翌朝`;
-    status.textContent = label.includes('/') ? `${range}：${list.length}回` : `${label}（${range}）：${list.length}回`;
+    // 日付と時刻の範囲をそれぞれ折れない塊にする（狭い画面で「翌／朝」と言葉の途中で折れないように。2026-12-13 sat-designer）
+    const [day, sep, span] = state.baseTime > noon
+      ? [md(state.baseTime), ' ', `${hm(state.baseTime)}以降〜${jstParts(state.baseTime).h < 12 ? '朝' : '翌朝'}`]
+      : [`${md(noon)}の夕方`, '', '〜翌朝'];
+    const n = `${list.length}回`;
+    status.innerHTML = label.includes('/')
+      ? `<span class="nowrap">${esc(day)}</span>${sep}<span class="nowrap">${esc(span)}：${n}</span>`
+      : `${esc(label)}<span class="nowrap">（${esc(day)}</span>${sep}<span class="nowrap">${esc(span)}）：${n}</span>`;
   }
   $('pass-list').innerHTML = list.map((p) => {
     const sat = state.satById.get(p.satId);
