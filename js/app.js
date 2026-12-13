@@ -1,6 +1,6 @@
 // 画面の動き：場所の入力、見える回の一覧、空の図、地図（日時の欄は 2026-10-07 オーナー判断でなくした。予報はいつも開いた時刻から）
 import {
-  makeSat, makeObserver, snapshot, groundTrack, displayName, originText, dirName, heightWord,
+  makeSat, makeObserver, snapshot, groundTrack, displayName, dirName, heightWord,
   sunElevation, SUN_LIMIT,
 } from './astro.js';
 import {
@@ -143,9 +143,10 @@ function setPlace(p) {
 
 // スマホで畳んでいる「場所」の欄の要約と開け閉め
 function updateSummary() {
-  // 仮の場所（東京）のときは、畳んでいるあいだだけ要約で伝える（開いているときは上の案内の枠で伝えている）
+  // 仮の場所（東京）のときは要約で伝える（スマホ・タブレット。開いていても畳んでいても。2026-12-13 sat-designer の点検で、
+  // 案内の枠と要約の地名が続けて2回出ていたので、要約の1行にまとめた。PC は要約がないので案内の枠 #place-notice で伝える）
   // 仮の場所のときは「東京（千代田区）」「で表示しています」を途中で割らない（狭い画面で「千代田／区」「表／示」と切れないように）
-  if (state.firstVisit && $('controls').classList.contains('is-collapsed')) $('sum-place').innerHTML = '仮に<span class="nowrap">東京（千代田区）</span><span class="nowrap">で表示しています</span>';
+  if (state.firstVisit) $('sum-place').innerHTML = '仮に<span class="nowrap">東京（千代田区）</span><span class="nowrap">で表示しています</span>';
   else $('sum-place').textContent = state.place.name;
   $('sum-msg').textContent = state.data === 'error' ? '軌道データを読み込めませんでした' : '';
 }
@@ -334,19 +335,21 @@ function applySatFromUrl() {
   setSatOnlyChips(true);
   $('sat-only-name').textContent = displayName(sat);
   $('sat-only').hidden = false;
-  $('notice-station').hidden = true; // 1機に絞っているあいだは「25°以上」の説明は当てはまらない
 }
 function setSatOnlyChips(hide) {
   $('only-big').closest('.chip').hidden = hide;
   $('only-stations').closest('.chip').hidden = hide;
-  // 「見やすい回だけ」の説明の高さも、いまの衛星に合わせる（宇宙ステーションは25°以上）
+  // 「見やすい回だけ」の説明の高さも、いまの衛星に合わせる（宇宙ステーションは25°以上）。
+  // 1機に絞っていないときは、宇宙ステーションの基準も添える（前は絞り込みの下の案内で伝えていた。2026-12-13）
   const sat = state.onlySat && state.satById.get(state.onlySat);
-  $('only-easy').closest('.chip').querySelector('.chip-sub').textContent = `高さ${hide && sat?.bright ? STATION_MIN_EL : EASY_EL}°以上を通る`;
+  // かっこの部分は折れない塊にする（「25°／以上）」と割れないように）
+  $('only-easy').closest('.chip').querySelector('.chip-sub').innerHTML = !hide
+    ? `高さ${EASY_EL}°以上<span class="nowrap">（ISS・天宮は${STATION_MIN_EL}°以上）</span>`
+    : `高さ${sat?.bright ? STATION_MIN_EL : EASY_EL}°以上を通る`;
 }
 function clearOnlySat() {
   state.onlySat = null;
   $('sat-only').hidden = true;
-  $('notice-station').hidden = false;
   // 絞り込みも最初の状態（明るい衛星だけ・見やすい回だけ）に戻す（2026-10-01 オーナー判断）
   state.onlyBig = true; state.minEl = EASY_EL; state.onlyStations = false;
   $('only-big').checked = true; $('only-easy').checked = true; $('only-stations').checked = false;
@@ -497,7 +500,7 @@ function renderPassesInner() {
     return;
   }
   if (state.onlySat) updateSatOnlyBar();
-  // この先の夜に押せる回が1つもないときは、「下の一覧から見たい時間を押すと…」の案内を出さない
+  // この先の夜に押せる回が1つもないときは、「回を押すと…」の案内を出さない
   $('notice-pick').hidden = !nightKeys().some((k) => filteredPasses(k).length > 0);
   const label = nightLabel(state.night);
   if (list.length === 0) {
@@ -544,14 +547,19 @@ function renderPassesInner() {
     const short = sec < SHORT_SEC ? '<span class="tag tag-short">短い（2分未満）</span>' : '';
     const tags = sat.bright
       ? `<span class="tag tag-station">とても明るい</span>${easy}${short}`
-      : `${sat.big ? '<span class="tag tag-big">明るい</span>' : ''}${easy}${short}<span class="tag tag-kind">${esc(sat.kind)}</span>`;
+      : `${sat.big ? '<span class="tag tag-big">明るい</span>' : ''}${easy}${short}`;
+    // 種類（「ロケットの一部」など）は目印ではなく説明なので、国・打ち上げ年と同じ1行にする。
+    // 日本語の名前がある衛星（宇宙ステーション・「H-IIAロケットの一部」など）は名前で分かるので種類を出さない（「空に出ている衛星」と同じ基準）
+    const origin = originHtml(sat, !sat.jp);
     const pressed = state.selected === p;
+    // 札の中は「いつ → 時刻・名前 → どの方角 → 目印 → 種類・国・年 → 目的」の順（答えを上に。2026-12-13 sat-designer の点検）
     return `<li><button type="button" class="pass" data-i="${i}" aria-pressed="${pressed}">
       <span class="pass-when">${esc(whenWord(p.start.t))}</span>
       <span class="pass-head"><span class="pass-time">${hm(p.start.t)}〜${hm(p.end.t)}</span><span class="pass-name">${esc(displayName(sat))}</span></span>
-      <span class="pass-origin">${tags}<span>${esc(originText(sat))}</span></span>
-      <span class="pass-purpose">目的：${esc(sat.purpose)}</span>
       <span class="pass-route">${minsText}。${routeText(p)}</span>
+      ${tags ? `<span class="pass-tags">${tags}</span>` : ''}
+      <span class="pass-origin">${origin}</span>
+      <span class="pass-purpose">目的：${esc(sat.purpose)}</span>
     </button>${pressed ? `<button type="button" class="btn pass-map">地図で通り道を見る</button>${zukanLink(sat)}` : ''}</li>`;
   }).join('');
   updateToTop(); // 日付を変えて一覧が短くなったとき、ボタンが残らないように
@@ -612,6 +620,13 @@ function zukanLink(sat) {
 }
 
 // 夕方〜夜の回か、明け方の回か（同じ「夜」のタブに両方が入るため）
+// 「種類・国・打ち上げ年」を、「・」ごとの折れない塊にして返す（「1993年打ち／上げ」のように言葉の途中で折れないように。
+// 「・」は前の塊の終わりに含め、行の頭に「・」が来ないようにする。2026-12-13 sat-designer の指摘）
+function originHtml(sat, withKind) {
+  const parts = [withKind ? sat.kind : '', sat.country, sat.launchYear && `${sat.launchYear}年打ち上げ`].filter(Boolean);
+  return parts.map((t, i) => `<span class="nowrap">${esc(t)}${i < parts.length - 1 ? '・' : ''}</span>`).join('');
+}
+
 function whenWord(ms) {
   const h = jstParts(ms).h;
   // 0〜4時は「未明」（「深夜」だと前の日の夜の続きと読まれ、1日遅れて外に出る人が出るため。2026-10-05 オーナー判断）
@@ -785,9 +800,9 @@ function placeSkyTip() {
   }
   const { sat, st, vis } = d.x;
   const kind = sat.jp ? '' : `（${esc(sat.kind)}）`;
-  const origin = originText(sat);
+  const origin = originHtml(sat, false);
   // 吹き出しに衛星の画像は入れない（大きくなって空の図を隠すため。2026-09-30 オーナー判断。地図の吹き出しと同じ）
-  tip.innerHTML = `<b>${esc(displayName(sat))}</b>${kind}<br>${origin ? `<span class="tip-origin">${esc(origin)}</span><br>` : ''}<span class="tip-origin">目的：${esc(sat.purpose)}</span><br>${dirName(st.az)}・${heightText(st.el)}・<span class="${STATE_WORD[vis][1]}">${STATE_WORD[vis][0]}</span>`;
+  tip.innerHTML = `<b>${esc(displayName(sat))}</b>${kind}<br>${origin ? `<span class="tip-origin">${origin}</span><br>` : ''}<span class="tip-origin">目的：${esc(sat.purpose)}</span><br>${dirName(st.az)}・${heightText(st.el)}・<span class="${STATE_WORD[vis][1]}">${STATE_WORD[vis][0]}</span>`;
   tip.hidden = false;
   const fig = $('sky-svg').parentElement.getBoundingClientRect();
   const rect = $('sky-svg').getBoundingClientRect();
@@ -850,7 +865,7 @@ function renderSkyList(snap) {
   }
   const row = (x) => {
     const [w, c] = STATE_WORD[x.vis];
-    const kind = `<span class="kind">${esc([x.sat.jp ? '' : x.sat.kind, originText(x.sat)].filter(Boolean).join('・'))}</span>`;
+    const kind = `<span class="kind">${originHtml(x.sat, !x.sat.jp)}</span>`;
     const purpose = `<span class="kind">目的：${esc(x.sat.purpose)}</span>`;
     return `<span class="nm">${esc(displayName(x.sat))}${kind}${purpose}</span><span class="pos">${dirName(x.st.az)}・${heightText(x.st.el)}</span><span class="${c}">${w}</span>`;
   };
@@ -1045,7 +1060,7 @@ function setSatLabel(m, sat, always) {
   m.unbindTooltip();
   m.off('mouseover mouseout click');
   // 地図の吹き出しは名前と国だけ（目的まで入れると大きくなり、まわりの点を隠すため。目的は一覧と空の図に出す）
-  const full = `<b>${esc(displayName(sat))}</b><br>${esc(originText(sat))}`;
+  const full = `<b>${esc(displayName(sat))}</b><br>${originHtml(sat, false)}`;
   if (always) {
     // 名前の札を常に出し、カーソルを合わせたときだけ札を詳しい説明に替える
     // （1つの点に付けられる札は1つだけなので、中身を入れ替える）
