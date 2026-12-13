@@ -876,8 +876,9 @@ function renderSkyList(snap) {
   const row = (x) => {
     const [w, c] = STATE_WORD[x.vis];
     const kind = `<span class="kind">${originHtml(x.sat, !x.sat.jp)}</span>`;
-    const purpose = `<span class="kind">目的：${esc(x.sat.purpose)}</span>`;
-    return `<span class="nm">${esc(displayName(x.sat))}${kind}${purpose}</span><span class="pos">${dirName(x.st.az)}・${heightText(x.st.el)}</span><span class="${c}">${w}</span>`;
+    // 目的はここには出さない（空の図の点を押したときの吹き出しには出す）。並ぶのはたいてい影に入って見えない衛星で、
+    // 1機ごとに目的が1〜2行つくと縦に長くなるため（2026-12-13 オーナー判断。前は 2026-09-29 の決定で出していた）
+    return `<span class="nm">${esc(displayName(x.sat))}${kind}</span><span class="pos">${dirName(x.st.az)}・${heightText(x.st.el)}</span><span class="${c}">${w}</span>`;
   };
   const ids = up.map((x) => x.sat.id).join(',');
   if (ul.dataset.ids !== ids) {
