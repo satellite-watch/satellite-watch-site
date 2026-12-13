@@ -71,11 +71,6 @@ export function displayName(sat) {
   return sat.jp || sat.name;
 }
 
-// 「ロシア（旧ソ連）・1989年打ち上げ」
-export function originText(sat) {
-  return [sat.country, sat.launchYear && `${sat.launchYear}年打ち上げ`].filter(Boolean).join('・');
-}
-
 export function makeObserver(lat, lon, heightM = 0) {
   return { latitude: lat / DEG, longitude: lon / DEG, height: heightM / 1000 };
 }

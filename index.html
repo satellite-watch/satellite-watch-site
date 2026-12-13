@@ -96,14 +96,14 @@
       <div id="filters-body" class="filters-body">
       <div class="filters" role="group" aria-label="絞り込み">
         <label class="chip"><input type="checkbox" id="only-big" checked><span><b class="chip-title">明るい衛星だけ</b><small class="chip-sub">街中でも見つけやすい約40機</small></span></label>
-        <label class="chip"><input type="checkbox" id="only-easy" checked><span><b class="chip-title">見やすい回だけ</b><small class="chip-sub">高さ40°以上<span class="nowrap">（ISS・天宮は25°以上）</span></small></span></label>
+        <label class="chip"><input type="checkbox" id="only-easy" checked><span><b class="chip-title">見やすい回だけ</b><small class="chip-sub">高さ40°以上<span class="nowrap">（ISS・天宮は25°）</span></small></span></label>
         <label class="chip"><input type="checkbox" id="only-stations"><span><b class="chip-title">宇宙ステーションだけ</b><small class="chip-sub">ISS・天宮（とても明るい）</small></span></label>
       </div>
       </div>
     </div>
     <!-- 案内は枠の箱にせず、1行の文にする（チェックの箱と似て押せる物に見えたため。2026-12-13 sat-designer の点検）。宇宙ステーションの25°はチェックの説明に入れた。
          絞り込みを畳んでいても見えるよう、畳む部分の外に置く（回を押せることに気づけるように） -->
-    <p id="notice-pick" class="hint filters-note">回を押すと、<span class="nowrap">地図と空の図に</span><span class="nowrap">通り道が出ます。</span></p>
+    <p id="notice-pick" class="hint filters-note" hidden>回を押すと、<span class="nowrap">地図と空の図に</span><span class="nowrap">通り道が出ます。</span></p>
     <p id="data-warn" class="warn" hidden></p>
     <p id="passes-status" class="msg" role="status">軌道データを読み込んでいます…</p>
     <button type="button" id="filter-undo" class="btn btn-ghost filter-undo" hidden></button>

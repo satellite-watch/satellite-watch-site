@@ -168,6 +168,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .place-results li:last-child button { border-bottom: 0; }
 .place-results button:hover { background: var(--line); }
 
+.current-place[hidden] { display: none !important; }
 .current-place { margin: 8px 0 0; font-size: 15px; color: var(--text-dim); }
 .current-place strong { color: var(--text); font-size: 16px; }
 
@@ -530,7 +531,7 @@ article .faq-list :is(ul, ol) li + li { margin-top: 12px; } /* 1項目が長い�
 
 .site-footer { padding: 8px 0 32px; font-size: 14px; color: var(--text-dim); }
 .site-footer .wrap { border-top: 1px solid var(--line); padding-top: 16px; } /* 本文との境目 */
-.site-footer p { margin: 4px 0; }
+.site-footer p { margin: 4px 0; line-break: strict; } /* 行の頭に「ー」が来ないように */
 /* ページの下の、もう一方のページへの移動（上のタブまで戻らなくても移れるように） */
 .site-footer .page-jump { margin: 8px 0 16px; display: flex; flex-wrap: wrap; gap: 8px; } /* ボタンが2つあるページは横に並べ、入らなければ折り返す */
 /* 出典の小さなリンクと見分けるため、図鑑の「この衛星が見える時間を調べる」と同じ枠のボタンの形にする */

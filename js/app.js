@@ -148,6 +148,8 @@ function updateSummary() {
   // 仮の場所のときは「東京（千代田区）」「で表示しています」を途中で割らない（狭い画面で「千代田／区」「表／示」と切れないように）
   if (state.firstVisit) $('sum-place').innerHTML = '仮に<span class="nowrap">東京（千代田区）</span><span class="nowrap">で表示しています</span>';
   else $('sum-place').textContent = state.place.name;
+  // PC は仮の場所のあいだ、案内の枠と「選んでいる場所：東京都千代田区」が続けて出るので、後ろを隠す（2026-12-13 sat-designer）
+  $('place-name').closest('.current-place').hidden = state.firstVisit;
   $('sum-msg').textContent = state.data === 'error' ? '軌道データを読み込めませんでした' : '';
 }
 function toggleControls(open) {
@@ -344,7 +346,7 @@ function setSatOnlyChips(hide) {
   const sat = state.onlySat && state.satById.get(state.onlySat);
   // かっこの部分は折れない塊にする（「25°／以上）」と割れないように）
   $('only-easy').closest('.chip').querySelector('.chip-sub').innerHTML = !hide
-    ? `高さ${EASY_EL}°以上<span class="nowrap">（ISS・天宮は${STATION_MIN_EL}°以上）</span>`
+    ? `高さ${EASY_EL}°以上<span class="nowrap">（ISS・天宮は${STATION_MIN_EL}°）</span>`
     : `高さ${sat?.bright ? STATION_MIN_EL : EASY_EL}°以上を通る`;
 }
 function clearOnlySat() {
@@ -562,7 +564,8 @@ function renderPassesInner() {
     // 札の中は「いつ → 時刻・名前 → どの方角 → 目印 → 種類・国・年 → 目的」の順（答えを上に。2026-12-13 sat-designer の点検）。
     // 宇宙ステーションのページはページ全体がその1機の予報なので、名前は読み上げだけにし、国・年と目的は出さない
     // （大見出しと下の「〜について」と重なるため。2026-12-13 オーナー判断）
-    const name = FIXED_SAT ? `<span class="sr-only">${esc(displayName(sat))}</span>` : `<span class="pass-name">${esc(displayName(sat))}</span>`;
+    // 読み上げで時刻と名前が続けて読まれないよう、見えない「、」を挟む（2026-12-13 sat-reviewer）
+    const name = `<span class="sr-only">、</span>` + (FIXED_SAT ? `<span class="sr-only">${esc(displayName(sat))}</span>` : `<span class="pass-name">${esc(displayName(sat))}</span>`);
     return `<li><button type="button" class="pass" data-i="${i}" aria-pressed="${pressed}">
       <span class="pass-when">${esc(whenWord(p.start.t))}</span>
       <span class="pass-head"><span class="pass-time">${hm(p.start.t)}〜${hm(p.end.t)}</span>${name}</span>
