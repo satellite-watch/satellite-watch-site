@@ -11,7 +11,7 @@ const AU_KM = 149597870.7;
 export const MIN_EL = 10;
 export const SUN_LIMIT = -6;
 
-// 日本語名（有名なものだけ。ほかは登録名のまま）。国は別に出すので名前には入れない
+// 日本語名（有名なものだけ。ほかは登録名のまま。ロケットの一部は makeSat で付ける）。国は別に出すので名前には入れない
 const JP_NAMES = {
   25544: '国際宇宙ステーション（ISS）',
   48274: '天宮（宇宙ステーション）',
@@ -53,6 +53,8 @@ export function makeSat(omm) {
   else if (/\bDEB\b/.test(name)) kind = '破片';
   let jp = JP_NAMES[id] || null;
   if (!jp && /^H-2A R\/B/.test(name)) jp = 'H-IIAロケットの一部';
+  // ロケットの一部は「ロケットの一部（SL-16）」と日本語を先に出す（2026-12-29 オーナー判断。利用者役のテストで「SL-16 R/B」が何か分からなかったため）。R/B は「ロケットの一部」の印なので外す
+  if (!jp && kind === 'ロケットの一部') jp = `ロケットの一部（${name.replace(/\s*R\/B.*$/, '')}）`;
   if (!jp && /^SPACEMOBILE/.test(name)) jp = `通信衛星 ${name.replace('SPACEMOBILE-', 'BlueBird ')}（大型）`;
   let satrec = null;
   try { satrec = json2satrec(omm); } catch { satrec = null; }

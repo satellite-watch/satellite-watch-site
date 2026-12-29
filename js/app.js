@@ -565,7 +565,7 @@ function renderPassesInner() {
       ? `<span class="tag tag-station">とても明るい</span>${easy}${short}`
       : `${sat.big ? '<span class="tag tag-big">明るい</span>' : ''}${easy}${short}`;
     // 種類（「ロケットの一部」など）は目印ではなく説明なので、国・打ち上げ年と同じ1行にする。
-    // 日本語の名前がある衛星（宇宙ステーション・「H-IIAロケットの一部」など）は名前で分かるので種類を出さない（「空に出ている衛星」と同じ基準）
+    // 日本語の名前がある衛星（宇宙ステーション・「ロケットの一部（SL-16）」など）は名前で分かるので種類を出さない（「空に出ている衛星」と同じ基準）
     const origin = originHtml(sat, !sat.jp);
     const pressed = state.selected === p;
     // 札の中は「いつ → 時刻・名前 → どの方角 → 目印 → 種類・国・年 → 目的」の順（答えを上に。2026-12-13 sat-designer の点検）。
@@ -1403,7 +1403,8 @@ function renderMap(snap, viewTime) {
     trackLine = L.polyline(line, { color: colVis, weight: 2, opacity: 0.8, interactive: false, renderer: trackRenderer }).addTo(map);
     // 進む向きを三角で示す（地図だけで動きの向きが分かるように。2026-12-13 オーナーの提案。空の図の通り道の三角と同じ考え）。
     // 地図の時刻の3分後から5分ごと（前後とも）に置く。見える範囲の円の中にも1つ入りやすい間隔。衛星の点と重ならないよう、ちょうど地図の時刻には置かない。
-    // 1分ぶんの短い線の終わりに SVG の矢じり（marker）を付けると、地図を拡大・縮小しても向きが線に沿ったままになる
+    // 1分ぶんの短い線の終わりに SVG の矢じり（marker）を付けると、地図を拡大・縮小しても向きが線に沿ったままになる。
+    // 画面の外の線は Leaflet が空（d="M0 0"）にする。矢じりだけが地図の決まった1点に浮いて出ないよう、css/style.css で隠している
     addTrackArrowDef(trackLine, colVis);
     for (let i = 0; i + 1 < line.length; i++) {
       if (((i - BEFORE) % 5 + 5) % 5 !== 2) continue; // 矢じりは line[i+1] に付くので、ここで「2」にすると3分後・2分前…に置かれる
