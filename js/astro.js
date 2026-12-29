@@ -232,7 +232,8 @@ function quickVisible(sat, obs, ou, reach, ms, gmst, sun) {
 // 粗く見つけた回を、5秒きざみで細かく調べ直す
 function refinePass(sat, obs, firstMs, lastMs, stepSec) {
   const FINE = 5000;
-  const from = firstMs - stepSec * 1000;
+  // 5秒の区切りは時計の0秒・5秒…に固定する。開いた時刻に合わせると、最高が40°前後の回が、開くたびに「見やすい」に入ったり外れたりするため（2026-12-29）
+  const from = Math.floor((firstMs - stepSec * 1000) / FINE) * FINE;
   const to = lastMs + stepSec * 1000;
   const track = [];
   let start = null, end = null, max = null;
