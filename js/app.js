@@ -725,6 +725,8 @@ function frontView(p) {
     face: ((face % 360) + 360) % 360,
     xy: (az, el) => raw(az, el).map((v) => v * R),
     inFront: (az, el) => el > 0 && Math.cos(((az - face) * Math.PI) / 180) >= 0,
+    // 選んだ衛星は、真横をわずかに過ぎても出す（ほぼ真上を通る回で、線の上の点が途中で消えないように）
+    nearFront: (az, el) => el > 0 && Math.hypot(...raw(az, el)) * R <= R + 8,
   };
 }
 
@@ -743,7 +745,8 @@ function renderSky(snap, viewTime) {
 }
 
 // 選んだ回の通り道を言葉で（図の読み上げ用。2026-12-29 sat-designer の指摘）
-const passWords = (p) => `${hm(p.start.t)} ${dirName(p.start.az)}に現れ、${hm(p.max.t)} ${dirName(p.max.az)}で高さ${Math.round(p.max.el)}°、${hm(p.end.t)} ${dirName(p.end.az)}で消える`;
+// 言葉は一覧の札と同じ文を使う（「急に現れ」「見えなくなる」などが食い違わないように。同日 sat-reviewer の指摘）
+const passWords = (p) => `${hm(p.start.t)}〜${hm(p.end.t)}。${routeText(p).replace(/<[^>]+>/g, '')}`;
 
 // 点のあいだをなめらかな曲線で補う（予報の点は15秒ごとなので、高い回では線が角ばって見える）
 function smooth(pts, n) {
@@ -770,7 +773,9 @@ function renderSkyFront(snap) {
   const off = v.face - lower;
   const faceName = off < 11 ? dirName(lower) : off > 34 ? dirName(lower + 45) : `${dirName(lower)}と${dirName(lower + 45)}の間`;
   $('sky-face').innerHTML = `<b>${faceName}を向いて</b><span class="nowrap">立ったときの見え方</span>`;
-  const parts = [`<title id="sky-title">空の図。${faceName}を向いて立ったときの見え方。${passWords(p)}</title>`];
+  const parts = [];
+  // <title> はマウスを止めたときに長い札が出るので、読み上げの名前は aria-label で付ける
+  $('sky-svg').setAttribute('aria-label', `空の図。${faceName}を向いて立ったときの見え方。${passWords(p)}`);
   parts.push(`<path class="sky-bg" d="M${f(-R)},0 A${f(R)},${f(R)} 0 0 1 ${f(R)},0 Z"/>`);
   for (const el of [30, 60]) {
     parts.push(`<polyline class="sky-ring" points="${line(range(v.face - 90, v.face + 90, 6).map((az) => [az, el]))}"/>`);
@@ -802,7 +807,7 @@ function renderSkyFront(snap) {
     if (h) parts.push(`<path class="sky-dot-vis" d="${h}"/>`);
   }
 
-  const up = snap.list.filter((x) => v.inFront(x.st.az, x.st.el)).sort((a, b) => (a.vis === 'visible') - (b.vis === 'visible'));
+  const up = snap.list.filter((x) => (x.sat.id === p.satId ? v.nearFront : v.inFront)(x.st.az, x.st.el)).sort((a, b) => (a.vis === 'visible') - (b.vis === 'visible'));
   skyTip.dots = up.map((x) => ({ x, xy: v.xy(x.st.az, x.st.el) }));
   const labels = frontLabels(p, track, [sx, sy], [ex, ey], [mx, my], skyTip.dots);
   // 名前は、時刻の文字と重なるところでは出さない。選んだ衛星の名前も出さない（通り道の線と重なるため。地図の説明と下の一覧に出ている）
@@ -907,7 +912,8 @@ function skyDot(x, cx, cy, noName) {
 }
 
 function renderSkyDome(snap) {
-  const parts = [`<title id="sky-title">空の図${state.selected ? `。${passWords(state.selected)}` : ''}</title>`];
+  const parts = [];
+  $('sky-svg').setAttribute('aria-label', `空の図${state.selected ? `。${passWords(state.selected)}` : ''}`);
   parts.push(`<circle class="sky-bg" r="${R}"/>`);
   for (const el of [30, 60]) parts.push(`<circle class="sky-ring" r="${(R * (90 - el)) / 90}"/>`);
   for (const [t, az] of [['北', 0], ['東', 90], ['南', 180], ['西', 270]]) {
