@@ -173,6 +173,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 
 /* 夜ごとのタブ（横スクロールにせず、折り返して全部見せる） */
 .night-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 12px; }
+@media (min-width: 430px) { .night-tabs { grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr)); } } /* 選んだ日付のタブ（太字）も「12/30の朝 3回」も1行に収める */
 .night-tab {
   width: 100%; min-height: 48px; padding: 6px 8px; text-align: center;
   font: inherit; font-size: 15px; line-height: 1.3; color: var(--text);
@@ -180,6 +181,10 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 }
 .night-tab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .night-tab small { display: block; font-size: 13px; opacity: .9; }
+.night-tab small.is-morning { margin: 0 -8px; white-space: nowrap; } /* 「12/30の朝 3回」を1行に収める */
+/* 3列のせまいタブでも、丸い端に文字が触れないように */
+@media (max-width: 429px) { .night-tab small.is-morning { font-weight: 400; } }
+@media (max-width: 389px) { .night-tab small.is-morning { font-size: 12px; } }
 .night-tab[data-empty]:not([aria-pressed="true"]) { color: var(--text-dim); border-style: dashed; } /* 0回の夜：色だけでなく点線でも見分ける。押せるのは同じ（2026-10-07 sat-designer の指摘） */
 
 /* 図鑑から来たとき：その衛星の回だけを出していることと、解除ボタン。いつも出る説明（.notice）と見分けるため、黄色（＝選んでいるもの）の帯の箱にする */
@@ -557,7 +562,6 @@ article .faq-list :is(ul, ol) li + li { margin-top: 12px; } /* 1項目が長い�
 @media (min-width: 960px) {
   .filters-summary { display: none; } /* PC は絞り込みをいつも出す */
   .filters-box.is-collapsed .filters-body { display: block; }
-  .night-tabs { grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr)); } /* 選んだ日付のタブ（太字）も1行に収める */
   .to-list { display: none; } /* PC は「場所と日時」の下に地図と一覧が見えているので出さない */
   .jump { display: none; }
   .layout {

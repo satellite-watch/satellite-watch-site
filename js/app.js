@@ -402,19 +402,22 @@ function nightLabel(key) {
   return mdShort(nightNoon(key));
 }
 
+const morningDate = (ms) => mdShort(ms).replace(/（.*/, ''); // 「1/3（日）」→「1/3」
+
 function renderNightTabs() {
   const box = $('night-tabs');
   box.innerHTML = nightKeys().map((k) => {
     // 計算しているあいだは回数を出さない（まだ回が無いので「0回」と出てしまうため）
     const list = state.computing ? [] : filteredPasses(k);
     const label = nightLabel(k);
-    // 全部が翌朝の回の夜は「翌朝 2回」と出す（「今夜 2回」だと今日の夜に見えると思われるため。2026-12-29 オーナー判断）。
+    // 全部が翌朝の回の夜は「1/3の朝 2回」と、その朝の日付で出す（「今夜 2回」だと今日の夜に見えると思われるため。
+    // 「1/2（土） 翌朝」だと土曜の朝と読まれ、1日早く起きる人が出るため、「翌朝」とは書かない。2026-12-29 オーナー判断）。
     // 0〜2時台の回が混じる夜は「朝」と言えないので付けない。「明け方まで」はもうその朝のことなので付けない
     const morning = label !== '明け方まで' && list.length > 0 && list.every((p) => { const { h } = jstParts(p.start.t); return h >= 3 && h < 12; });
-    const n = state.computing ? '…' : `${morning ? '翌朝 ' : ''}${list.length}回`;
+    const n = state.computing ? '…' : `${morning ? `${morningDate(list[0].start.t)}の朝 ` : ''}${list.length}回`;
     const sel = k === state.night;
     const empty = !state.computing && !list.length ? ' data-empty' : ''; // 0回の夜は控えめに（回のある夜を見つけやすく）
-    return `<button type="button" class="night-tab" data-k="${k}" aria-pressed="${sel}"${empty}>${esc(label)}<small>${n}</small></button>`;
+    return `<button type="button" class="night-tab" data-k="${k}" aria-pressed="${sel}"${empty}>${esc(label)}<span class="sr-only">、</span><small${morning ? ' class="is-morning"' : ''}>${n}</small></button>`;
   }).join('');
 }
 
