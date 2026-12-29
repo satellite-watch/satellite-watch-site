@@ -45,6 +45,7 @@ const state = {
   live: true, // 地図と空の図が「いま」を見ている（時間に合わせて自動で動く）。つまみ・▶︎・回を選ぶと止まり、「今」で戻る
   reqId: 0,
   data: 'loading', // 軌道データ：loading／ok／error
+  skyMode: 'front', // 回を選んだときの空の図：front（正面の空）／dome（空全体＝丸い図）。選んでいないときはいつも丸い図（2026-12-29 オーナー判断）
   colorMode: 'vis', // 地図の点の色分け：vis（見えるかどうか）／country（国別）。開くたびに「見えるかどうか」から始める（2026-09-30 オーナー判断）
 };
 
@@ -61,7 +62,7 @@ function currentNightKey(ms) {
 // ---------- 場所 ----------
 function setColorMode(mode) {
   state.colorMode = mode;
-  document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  document.querySelectorAll('.seg button[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   $('legend-vis').hidden = mode !== 'vis';
   $('legend-country').hidden = mode !== 'country';
   // 国別は凡例がないと色の意味が分からない（中国の黄色を「見える」と読み違える）ので、自動で開く
@@ -698,8 +699,215 @@ function skyXY(az, el) {
   return [r * Math.sin(a), -r * Math.cos(a)];
 }
 
+// 「正面の空」：その回が見える方角を向いて立ったときの見え方。地平線がまっすぐ下に、真上がいちばん上に来る（平射図法。正面の地平線を中心にする）。
+// 左右の端が真横、半円の外は自分の後ろ側。方角と左右が、外で見るときとそのまま同じになる
+function frontView(p) {
+  // 通り道の方角の広がりの真ん中を正面にする
+  let u = p.track[0].az, prev = u, lo = u, hi = u;
+  for (const q of p.track) {
+    u += ((q.az - prev + 540) % 360) - 180;
+    prev = q.az;
+    lo = Math.min(lo, u);
+    hi = Math.max(hi, u);
+  }
+  const mid = (lo + hi) / 2;
+  const near = Math.round(mid / 45) * 45;
+  // 8方位のどれかを真正面にしても通り道が収まるなら、そちらを向く（「北西を向く」と図の真ん中がそろうように）
+  const face = Math.max(hi - near, near - lo) <= 88 ? near : mid;
+  const raw = (az, el) => {
+    const d = ((az - face) * Math.PI) / 180;
+    const e = (el * Math.PI) / 180;
+    const k = 1 / (1 + Math.cos(e) * Math.cos(d));
+    return [k * Math.cos(e) * Math.sin(d), -k * Math.sin(e)];
+  };
+  // 方角の広がりは最大でも約181°（2026-12-29 に4都市・7夜の2,987回で確かめた）なので、縮めなくても必ず半円に収まる
+  return {
+    face: ((face % 360) + 360) % 360,
+    xy: (az, el) => raw(az, el).map((v) => v * R),
+    inFront: (az, el) => el > 0 && Math.cos(((az - face) * Math.PI) / 180) >= 0,
+  };
+}
+
 function renderSky(snap, viewTime) {
-  const parts = [`<title id="sky-title">空の図</title>`];
+  const front = !!state.selected && state.skyMode === 'front';
+  $('sky-mode').hidden = !state.selected;
+  document.querySelectorAll('#sky-mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sky === state.skyMode)));
+  $('sky-note-dome').hidden = front;
+  $('sky-note-front').hidden = !front;
+  $('sky-face').hidden = !front;
+  $('sky-svg').classList.toggle('is-front', front);
+  skyTip.box = front ? FRONT_BOX : DOME_BOX;
+  $('sky-svg').setAttribute('viewBox', skyTip.box.join(' '));
+  if (front) renderSkyFront(snap);
+  else renderSkyDome(snap);
+}
+
+// 選んだ回の通り道を言葉で（図の読み上げ用。2026-12-29 sat-designer の指摘）
+const passWords = (p) => `${hm(p.start.t)} ${dirName(p.start.az)}に現れ、${hm(p.max.t)} ${dirName(p.max.az)}で高さ${Math.round(p.max.el)}°、${hm(p.end.t)} ${dirName(p.end.az)}で消える`;
+
+// 点のあいだをなめらかな曲線で補う（予報の点は15秒ごとなので、高い回では線が角ばって見える）
+function smooth(pts, n) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, b, c, d] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(pts.length - 1, i + 2)]];
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      out.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t)));
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function renderSkyFront(snap) {
+  const p = state.selected;
+  const v = frontView(p);
+  const f = (n) => n.toFixed(1);
+  const line = (pts) => pts.map(([az, el]) => v.xy(az, el).map(f).join(',')).join(' ');
+  const range = (a, b, step) => Array.from({ length: Math.round((b - a) / step) + 1 }, (_, i) => a + i * step);
+  // 8方位の間を向くときは「西と北西の間」と言う（図の真ん中と言葉がずれないように）
+  const lower = Math.floor(v.face / 45) * 45;
+  const off = v.face - lower;
+  const faceName = off < 11 ? dirName(lower) : off > 34 ? dirName(lower + 45) : `${dirName(lower)}と${dirName(lower + 45)}の間`;
+  $('sky-face').innerHTML = `<b>${faceName}を向いて</b><span class="nowrap">立ったときの見え方</span>`;
+  const parts = [`<title id="sky-title">空の図。${faceName}を向いて立ったときの見え方。${passWords(p)}</title>`];
+  parts.push(`<path class="sky-bg" d="M${f(-R)},0 A${f(R)},${f(R)} 0 0 1 ${f(R)},0 Z"/>`);
+  for (const el of [30, 60]) {
+    parts.push(`<polyline class="sky-ring" points="${line(range(v.face - 90, v.face + 90, 6).map((az) => [az, el]))}"/>`);
+    parts.push(`<text class="sky-side" text-anchor="end" x="${f(-R * Math.cos((el * Math.PI) / 180) - 5)}" y="${f(-R * Math.sin((el * Math.PI) / 180) + 3)}">${el}°</text>`);
+  }
+  parts.push(`<text class="sky-side" text-anchor="middle" x="0" y="${f(-R - 8)}">真上</text>`);
+  for (let az = 0; az < 360; az += 45) {
+    const d = ((az - v.face + 540) % 360) - 180;
+    if (Math.abs(d) > 91) continue;
+    const [x] = v.xy(az, 0);
+    if (Math.abs(d) < 88) parts.push(`<polyline class="sky-az" points="${line(range(0, 90, 6).map((el) => [az, el]))}"/>`);
+    parts.push(`<line class="sky-ground" x1="${f(x)}" y1="0" x2="${f(x)}" y2="6"/>`);
+    parts.push(`<text class="sky-dir${az % 90 ? ' sky-dir-sub' : ''}" x="${f(x)}" y="19">${dirName(az)}</text>`);
+  }
+  parts.push(`<line class="sky-ground" x1="-186" y1="0" x2="186" y2="0"/>`);
+
+  const FINE = 4;
+  const track = smooth(p.track.map((q) => v.xy(q.az, q.el)), FINE);
+  parts.push(`<polyline class="sky-track" points="${track.map((q) => q.map(f).join(',')).join(' ')}"/>`);
+  const [sx, sy] = v.xy(p.start.az, p.start.el);
+  const [ex, ey] = v.xy(p.end.az, p.end.el);
+  const [mx, my] = v.xy(p.max.az, p.max.el);
+  parts.push(`<circle class="sky-start" cx="${f(sx)}" cy="${f(sy)}" r="9"/>`);
+  parts.push(`<path class="sky-dot-vis" d="${headPath(track[track.length - 2], track[track.length - 1])}"/>`);
+  // 途中にも向きの三角を置く。「現れる」〜「最も高い」、「最も高い」〜「消える」の、それぞれ道のりの真ん中
+  const top = FINE * p.track.reduce((b, q, i) => (q.el > p.track[b].el ? i : b), 0);
+  for (const [a, b] of [[0, top], [top, track.length - 1]]) {
+    const h = midHead(track.slice(a, b + 1));
+    if (h) parts.push(`<path class="sky-dot-vis" d="${h}"/>`);
+  }
+
+  const up = snap.list.filter((x) => v.inFront(x.st.az, x.st.el)).sort((a, b) => (a.vis === 'visible') - (b.vis === 'visible'));
+  skyTip.dots = up.map((x) => ({ x, xy: v.xy(x.st.az, x.st.el) }));
+  const labels = frontLabels(p, track, [sx, sy], [ex, ey], [mx, my], skyTip.dots);
+  // 名前は、時刻の文字と重なるところでは出さない。選んだ衛星の名前も出さない（通り道の線と重なるため。地図の説明と下の一覧に出ている）
+  const hideName = (x, y) => labels.some((l) => x + 60 > l.x && x - 60 < l.x + l.w && y + 12 > l.y && y - 26 < l.y + l.h);
+  for (const { x, xy: [cx, cy] } of skyTip.dots) parts.push(skyDot(x, cx, cy, x.sat.id === p.satId || hideName(cx, cy)));
+
+  parts.push(...labels.map((l) => l.svg));
+  $('sky-svg').innerHTML = parts.join('');
+  placeSkyTip();
+}
+
+// 「正面の空」の時刻の文字の置き場所。通り道の線・印・ほかの文字と重ならない組み合わせを、候補から選ぶ。
+// 再生中に文字が動き回らないように、置き場所は回ごとに1回だけ決める（ほかの衛星の点は動くので、選んだ直後の位置だけを軽く避ける）
+const labelCache = new WeakMap();
+function frontLabels(p, track, start, end, top, dots = []) {
+  if (labelCache.has(p)) return labelCache.get(p);
+  const width = (t) => [...t].reduce((n, c) => n + (c.charCodeAt(0) < 0x80 || c === '°' ? 9.5 : 16), 0);
+  // 線を約4単位ごとの点にして、文字の四角に何点入るかで重なりを測る
+  const dense = [];
+  let left = 0;
+  for (let i = 1; i < track.length; i++) {
+    const [a, b] = [track[i - 1], track[i]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (; left < len; left += 4) dense.push([a[0] + ((b[0] - a[0]) * left) / len, a[1] + ((b[1] - a[1]) * left) / len]);
+    left -= len;
+  }
+  // 目盛りの文字（真上・60°・30°）の場所
+  const FIXED = [[-17, -174, 34, 20], [-114, -140, 34, 18], [-168, -85, 34, 18]];
+  const make = ([x, y], lines, gap, sides) => {
+    const w = Math.max(...lines.map(width));
+    const h = 17 * lines.length;
+    const at = {
+      left: [x - gap - w, y - h / 2, 'end'], right: [x + gap, y - h / 2, 'start'],
+      up: [x - w / 2, y - gap - h, 'middle'], down: [x - w / 2, y + gap, 'middle'],
+      upLeft: [x - gap * 0.6 - w, y - gap * 0.6 - h, 'end'], upRight: [x + gap * 0.6, y - gap * 0.6 - h, 'start'],
+      downLeft: [x - gap * 0.6 - w, y + gap * 0.6, 'end'], downRight: [x + gap * 0.6, y + gap * 0.6, 'start'],
+    };
+    return sides.map((side, rank) => {
+      const [x0, y0, anchor] = at[side];
+      // 図の端に少しはみ出すときは、内側へ寄せる
+      const bx = Math.max(-188, Math.min(188 - w, x0));
+      const by = Math.max(-172, Math.min(-2 - h, y0));
+      const hits = dense.filter(([q, r]) => q > bx - 3 && q < bx + w + 3 && r > by - 2 && r < by + h + 2).length;
+      const marks = [start, end, top].filter(([q, r]) => q > bx - 9 && q < bx + w + 9 && r > by - 9 && r < by + h + 9).length;
+      const scale = FIXED.filter((r) => bx < r[0] + r[2] && bx + w > r[0] && by < r[1] + r[3] && by + h > r[1]).length;
+      const near = dots.filter((d) => d.x.sat.id !== p.satId && d.xy[0] > bx - 5 && d.xy[0] < bx + w + 5 && d.xy[1] > by - 4 && d.xy[1] < by + h + 4).length;
+      const tx = anchor === 'end' ? bx + w : anchor === 'start' ? bx : bx + w / 2;
+      const svg = `<text class="sky-label" text-anchor="${anchor}">${lines.map((t, i) => `<tspan x="${tx.toFixed(1)}" y="${(by + 13.5 + 17 * i).toFixed(1)}">${t}</tspan>`).join('')}</text>`;
+      return { x: bx, y: by, w, h, svg, cost: rank + hits * 8 + marks * 60 + scale * 30 + near * 6 };
+    });
+  };
+  const goRight = end[0] >= start[0];
+  const out = (first) => (first
+    ? ['left', 'downLeft', 'upLeft', 'down', 'up', 'right', 'downRight', 'upRight']
+    : ['right', 'downRight', 'upRight', 'down', 'up', 'left', 'downLeft', 'upLeft']);
+  // 時刻と言葉は2行にする。端に寄った回では、1行にして内側の低いところに置く形も試す
+  const both = (pt, time, word, gap, first) => [
+    ...make(pt, [time, word], gap, out(first)),
+    ...make([pt[0], pt[1] + 4], [`${time} ${word}`], gap, ['left', 'right', 'downLeft', 'downRight']).map((c) => ({ ...c, cost: c.cost + 6 })),
+  ];
+  // 「現れる」は来た側、「消える」は進む側を先に試す
+  const groups = [
+    both(start, hm(p.start.t), '現れる', 13, goRight),
+    both(end, hm(p.end.t), '消える', 11, !goRight),
+  ];
+  // いちばん高いところは、両端から離れているときだけ書く
+  if ([start, end].every(([x, y]) => Math.hypot(x - top[0], y - top[1]) > 40)) {
+    const text = [`${hm(p.max.t)} 高さ${Math.round(p.max.el)}°`];
+    groups.push([
+      ...make(top, text, 12, ['up', 'down', 'upLeft', 'upRight', 'downLeft', 'downRight']),
+      ...make(top, text, 34, ['up', 'down']).map((c) => ({ ...c, cost: c.cost + 7 })), // 低い回で両端の文字が近いときは、その上に離して置く
+    ]);
+  }
+  const cross = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + 6) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + 2);
+  let best;
+  const walk = (i, chosen, cost) => {
+    if (best && cost >= best.cost) return;
+    if (i === groups.length) { best = { chosen, cost }; return; }
+    for (const c of groups[i]) walk(i + 1, [...chosen, c], cost + c.cost + chosen.reduce((n, d) => n + (cross(c, d) > 0 ? 40 + cross(c, d) : 0), 0));
+  };
+  const solve = () => { best = null; walk(0, [], 0); };
+  solve();
+  // 低くて短い回で3つの文字がどうしても重なるときは、高さの文字をやめる（高さは一覧の札に出ている）
+  if (best.cost >= 20 && groups.length > 2) { groups.pop(); solve(); }
+  best.chosen.cost = best.cost;
+  labelCache.set(p, best.chosen);
+  return best.chosen;
+}
+
+// 空に出ている衛星1機の点（2つの空の図で共通）。noName＝近くに時刻の文字があるので名前を出さない
+function skyDot(x, cx, cy, noName) {
+  const isSel = x.sat.id === state.selected?.satId;
+  const at = `cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}"`;
+  let s;
+  // 選んだ衛星は「白＋黄色のふち」（見えないときは灰色＋黄色のふち）。地図と同じ描き方
+  if (isSel) s = `<circle class="${x.vis === 'visible' ? 'sky-now' : 'sky-sel-shadow'}" ${at} r="7"/>`;
+  else if (x.vis === 'visible') s = `<circle class="${x.sat.bright ? 'sky-dot-station' : 'sky-dot-vis'}" ${at} r="${x.sat.bright ? 6 : 4}"/>`;
+  else s = `<circle class="sky-dot-shadow" ${at} r="${x.sat.bright ? 5 : 3}"/>`;
+  if ((x.sat.bright || isSel) && !noName) s += skyLabel(cx, cy, esc(shortName(x.sat)), 9, -8);
+  if (x.sat.id === skyTip.id) s += `<circle class="sky-hover" ${at} r="10"/>`;
+  return s;
+}
+
+function renderSkyDome(snap) {
+  const parts = [`<title id="sky-title">空の図${state.selected ? `。${passWords(state.selected)}` : ''}</title>`];
   parts.push(`<circle class="sky-bg" r="${R}"/>`);
   for (const el of [30, 60]) parts.push(`<circle class="sky-ring" r="${(R * (90 - el)) / 90}"/>`);
   for (const [t, az] of [['北', 0], ['東', 90], ['南', 180], ['西', 270]]) {
@@ -736,21 +944,8 @@ function renderSky(snap, viewTime) {
   const up = snap.list.filter((x) => x.st.el > 0).sort((a, b) => (a.vis === 'visible') - (b.vis === 'visible'));
   for (const x of up) {
     const [cx, cy] = skyXY(x.st.az, x.st.el);
-    const isSel = sel && x.sat.id === sel.satId;
-    // 選んだ衛星は「白＋黄色のふち」（見えないときは灰色＋黄色のふち）。地図と同じ描き方
-    if (isSel) {
-      parts.push(`<circle class="${x.vis === 'visible' ? 'sky-now' : 'sky-sel-shadow'}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7"/>`);
-    } else if (x.vis === 'visible') {
-      const cls = x.sat.bright ? 'sky-dot-station' : 'sky-dot-vis';
-      parts.push(`<circle class="${cls}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${x.sat.bright ? 6 : 4}"/>`);
-    } else {
-      parts.push(`<circle class="sky-dot-shadow" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${x.sat.bright ? 5 : 3}"/>`);
-    }
     // 名前は、選んだ回の「現れる」「消える」の近くでは出さない（時刻の文字と重なるため。選んだ衛星の名前は地図の説明に出ている）
-    if ((x.sat.bright || isSel) && !nearSelEnd(cx, cy, isSel ? 30 : 40)) parts.push(skyLabel(cx, cy, esc(shortName(x.sat)), 9, -8));
-    if (x.sat.id === skyTip.id) {
-      parts.push(`<circle class="sky-hover" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10"/>`);
-    }
+    parts.push(skyDot(x, cx, cy, nearSelEnd(cx, cy, sel && x.sat.id === sel.satId ? 30 : 40)));
   }
   parts.push(...selLabels);
   $('sky-svg').innerHTML = parts.join('');
@@ -780,16 +975,19 @@ function skyLabel(x, y, text, dx, dy, side = null) {
 }
 
 // ---------- 空の図：点に合わせる（PC）／タップする（スマホ）と衛星名を出す ----------
-const skyTip = { id: null, dots: [] };
-const SKY_BOX = 352; // 空の図の viewBox の幅（index.html の -176 -176 352 352 と合わせる）
+// 空の図の viewBox（左・上・幅・高さ）。丸い図は index.html の最初の値と合わせる
+const DOME_BOX = [-176, -176, 352, 352];
+const FRONT_BOX = [-190, -174, 380, 206]; // 左右は、端で現れる・消える回の時刻の文字を外側に置ける幅
+const skyTip = { id: null, dots: [], box: DOME_BOX };
 const HIT_PX = 22; // 反応する範囲（半径）。指先の大きさ＝約44pxに合わせる
 
 function nearestDot(e) {
   const svg = $('sky-svg');
   const rect = svg.getBoundingClientRect();
-  const unit = SKY_BOX / rect.width; // 画面の1pxが図の何単位か
-  const px = (e.clientX - rect.left) * unit - SKY_BOX / 2;
-  const py = (e.clientY - rect.top) * unit - SKY_BOX / 2;
+  const [bx, by, bw] = skyTip.box;
+  const unit = bw / rect.width; // 画面の1pxが図の何単位か
+  const px = (e.clientX - rect.left) * unit + bx;
+  const py = (e.clientY - rect.top) * unit + by;
   let best = null, bestD = HIT_PX * unit;
   for (const d of skyTip.dots) {
     const dist = Math.hypot(d.xy[0] - px, d.xy[1] - py);
@@ -820,9 +1018,10 @@ function placeSkyTip() {
   tip.hidden = false;
   const fig = $('sky-svg').parentElement.getBoundingClientRect();
   const rect = $('sky-svg').getBoundingClientRect();
-  const scale = rect.width / SKY_BOX;
-  const left = rect.left - fig.left + (d.xy[0] + SKY_BOX / 2) * scale;
-  const top = rect.top - fig.top + (d.xy[1] + SKY_BOX / 2) * scale;
+  const [bx, by, bw] = skyTip.box;
+  const scale = rect.width / bw;
+  const left = rect.left - fig.left + (d.xy[0] - bx) * scale;
+  const top = rect.top - fig.top + (d.xy[1] - by) * scale;
   const w = tip.offsetWidth;
   tip.style.left = `${Math.max(0, Math.min(fig.width - w, left - w / 2))}px`;
   // 上に出すと図からはみ出すときは、点の下に出す
@@ -833,8 +1032,25 @@ function placeSkyTip() {
 // 通り道の終わりに向きを示す三角
 function arrowHead(p) {
   const n = p.track.length;
-  const [x1, y1] = skyXY(p.track[n - 2].az, p.track[n - 2].el);
-  const [x2, y2] = skyXY(p.track[n - 1].az, p.track[n - 1].el);
+  return headPath(skyXY(p.track[n - 2].az, p.track[n - 2].el), skyXY(p.track[n - 1].az, p.track[n - 1].el));
+}
+// 線の道のりの真ん中に置く三角。短い線（選んだ衛星の点や輪と重なる）には置かない
+function midHead(pts) {
+  const seg = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]));
+  const total = seg.reduce((n, d) => n + d, 0);
+  if (total < 56) return null;
+  let left = total / 2 + 6; // 三角の先が真ん中より少し先に来るように（三角の長さ12の半分）
+  for (let i = 0; i < seg.length; i++) {
+    if (left <= seg[i]) {
+      const r = left / seg[i];
+      return headPath(pts[i], [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * r, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * r]);
+    }
+    left -= seg[i];
+  }
+  return null;
+}
+// 点1から点2へ向かう三角（先が点2）
+function headPath([x1, y1], [x2, y2]) {
   const a = Math.atan2(y2 - y1, x2 - x1);
   const L = 12, W = 7;
   const bx = x2 - L * Math.cos(a), by = y2 - L * Math.sin(a);
@@ -1513,6 +1729,12 @@ async function start() {
   document.querySelector('.seg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) setColorMode(b.dataset.mode);
+  });
+  $('sky-mode').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.skyMode = b.dataset.sky;
+    renderView();
   });
   const sky = $('sky-svg');
   sky.addEventListener('pointermove', (e) => {

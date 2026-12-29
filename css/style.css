@@ -324,6 +324,14 @@ body[data-sat] .sat-only-none { margin-top: 0; }
 }
 .sky-hover { fill: none; stroke: var(--white); stroke-width: 2; }
 #sky-svg { display: block; width: 100%; max-width: 380px; margin: 0 auto; height: auto; }
+#sky-svg.is-front { max-width: 410px; } /* 丸い図と文字の大きさがほぼそろう幅 */
+.sky-mode { margin: 0 0 12px; }
+.sky-mode[hidden] { display: none; }
+.sky-face { margin: 0 0 8px; text-align: center; font-size: 16px; }
+.sky-ground { stroke: var(--text-dim); stroke-width: 2.5; } /* 地平線 */
+text.sky-dir-sub { fill: var(--text-dim); font-size: 16px; font-weight: 400; }
+.sky-side { fill: var(--text-dim); font-size: 16px; } /* 幅320pxで図が縮んでも12pxを下回らない大きさ */
+.sky-az { fill: none; stroke: var(--line-strong); stroke-width: 1; opacity: .45; } /* 方位から真上へ集まる線。高い所の点の方角を読めるように */
 .sky-bg { fill: var(--sky); stroke: var(--line-strong); stroke-width: 2; }
 .sky-ring { fill: none; stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 3 4; }
 .sky-dir { fill: var(--text); font-size: 17px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }

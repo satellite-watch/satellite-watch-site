@@ -168,10 +168,16 @@
   <section id="sky" class="card skyview" aria-labelledby="h-sky">
     <h2 id="h-sky" class="card-title" tabindex="-1">空の図</h2>
     <p id="sky-caption" class="view-caption"></p>
+    <!-- 回を選んでいるあいだだけ出す。「正面の空」＝その方角を向いて立ったときの見え方（地平線が下）、「空全体」＝今までの丸い図（2026-12-29 オーナー判断） -->
+    <div id="sky-mode" class="seg sky-mode" role="group" aria-label="空の図の見せ方" hidden>
+      <button type="button" data-sky="front" aria-pressed="true">正面の空</button>
+      <button type="button" data-sky="dome" aria-pressed="false">空全体</button>
+    </div>
+    <p id="sky-face" class="sky-face" hidden></p>
     <figure class="sky">
       <svg id="sky-svg" viewBox="-176 -176 352 352" role="img" aria-labelledby="sky-title"><title id="sky-title">空の図</title></svg>
       <div id="sky-tip" class="sky-tip" hidden></div>
-      <figcaption class="hint">中心が真上、ふちが地平線。地図と同じ向き（北が上・東が右）なので、見上げると図とは東西が逆になります。点を押すと名前が出ます。<span class="legend"><span><i class="dot dot-station"></i>宇宙ステーション（見えるとき）</span><span><i class="dot dot-vis"></i>見える</span><span><i class="dot dot-shadow"></i>見えない（影に入っている・低すぎる）</span><span><i class="dot dot-selected"></i>選んだ衛星</span><span><i class="ring-start"></i>現れる位置</span><span><i class="line-track"></i>通り道（三角の向きに進む）</span></span></figcaption>
+      <figcaption class="hint"><span id="sky-note-dome">中心が真上、ふちが地平線。地図と同じ向き（北が上・東が右）なので、見上げると図とは東西が逆になります。</span><span id="sky-note-front" hidden>下の線が地平線、いちばん上が真上で、左右は見たままです。後ろ側の空は出していません。</span>点を押すと名前が出ます。<span class="legend"><span><i class="dot dot-station"></i>宇宙ステーション（見えるとき）</span><span><i class="dot dot-vis"></i>見える</span><span><i class="dot dot-shadow"></i>見えない（影に入っている・低すぎる）</span><span><i class="dot dot-selected"></i>選んだ衛星</span><span><i class="ring-start"></i>現れる位置</span><span><i class="line-track"></i>通り道（三角の向きに進む）</span></span></figcaption>
     </figure>
 
     <h3 class="sub-title">この時刻に空に出ている衛星</h3>
