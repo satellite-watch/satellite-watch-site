@@ -15,6 +15,7 @@ function card(sat) {
     ['国', sat.country || '—'],
     ['打ち上げ', sat.launchYear ? `${sat.launchYear}年` : '—'],
     ['目的', sat.purpose],
+    ...(p.view ? [['見え方', p.view]] : []),
     ['画像', `${p.kind}${p.note ? `（${p.note}）` : ''}`], // 写真か想像図かを、ひと目で分かるように
   ];
   return `<li id="sat-${sat.id}"><figure class="zukan-card">
