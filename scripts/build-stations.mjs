@@ -98,10 +98,10 @@ for (const s of STATIONS) {
   // よくある質問の代わりに、その宇宙ステーションの説明（よくある質問は予報のページにリンクする）
   h = block(h, '  <!-- よくある質問。', '<!-- よくある質問ここまで（scripts/build-stations.mjs がこの目印までを差し替える） -->\n', `  <section id="about" class="wrap faq" aria-labelledby="h-about">${s.about}\n  </section>\n`);
   // 絞り込み：「明るい衛星だけ」「宇宙ステーションだけ」はこのページでは効き目がないので隠す（2026-10-02 オーナー判断）。
-  // 画面の動き（js/app.js）が同じ部品を使うので、消さずに hidden にする。「見やすい回だけ」の説明は宇宙ステーションの基準（25°）にする
+  // 画面の動き（js/app.js）が同じ部品を使うので、消さずに hidden にする。「見やすい回だけ」の説明は宇宙ステーションの基準（30°）にする
   h = swap(h, '<label class="chip"><input type="checkbox" id="only-big" checked>', '<label class="chip" hidden><input type="checkbox" id="only-big" checked>');
   h = swap(h, '<label class="chip"><input type="checkbox" id="only-stations">', '<label class="chip" hidden><input type="checkbox" id="only-stations">');
-  h = swap(h, '<small class="chip-sub">高さ40°以上<span class="nowrap">（ISS・天宮は25°）</span></small>', '<small class="chip-sub">高さ25°以上を通る</small>');
+  h = swap(h, '<small class="chip-sub">高さ40°以上<span class="nowrap">（ISS・天宮は30°）</span></small>', '<small class="chip-sub">高さ30°以上を通る</small>');
   // 絞り込みの要約の最初の文字も、このページの最初の状態（低い回も含めて出す）に合わせる。プログラムが書き換えるまでの一瞬、隠した「明るい衛星だけ」が見えないように
   h = swap(h, /<b id="filters-sum">[\s\S]*?<\/b>/, '<b id="filters-sum"><span class="nowrap">なし</span><span class="nowrap">（低い回も表示）</span></b>');
   // 地図の凡例の「見える範囲の目安」の輪は ISS の高さで描いている。天宮（約390km）でもほぼ同じなので、言葉だけ合わせる

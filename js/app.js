@@ -248,7 +248,7 @@ function requestAhead() {
   const sat = state.satById.get(FIXED_SAT);
   const mine = state.passes.filter((p) => p.satId === FIXED_SAT);
   if (!FIXED_SAT || !sat || mine.some((p) => isEasy(p, sat))) return;
-  state.aheadEasyOnly = mine.length > 0; // 低い回はあるが、見やすい回（25°以上）がない
+  state.aheadEasyOnly = mine.length > 0; // 低い回はあるが、見やすい回（30°以上）がない
   state.ahead = 'loading';
   const keys = nightKeys();
   const start = nightNoon(keys[keys.length - 1]) + 86400000;
@@ -283,8 +283,8 @@ function nightKeys() {
   return Array.from({ length: n }, (_, i) => nightKey(first + i * 86400000 + 3600000));
 }
 
-// 見やすい回＝高さ40°以上。宇宙ステーションはとても明るいので25°以上も含める
-const STATION_MIN_EL = 25;
+// 見やすい回＝高さ40°以上。宇宙ステーションはとても明るいので30°以上も含める
+const STATION_MIN_EL = 30; // 2026-12-29 オーナー判断で25°から上げた（30°未満は「低め」と書くので、「見やすい」と並ばないように。heightWord とそろえる）
 const SHORT_SEC = 120; // 「短い」の目印：見えている時間が2分未満
 // 見やすい回か（絞り込みの「見やすい回だけ」と同じ基準。札に「見やすい」を出すのに使う）
 // 高さは画面に出す数字（四捨五入した値）で比べる。「40°」と出ているのに見やすい回に入らない、を防ぐ
@@ -342,7 +342,7 @@ function applySatFromUrl() {
 function setSatOnlyChips(hide) {
   $('only-big').closest('.chip').hidden = hide;
   $('only-stations').closest('.chip').hidden = hide;
-  // 「見やすい回だけ」の説明の高さも、いまの衛星に合わせる（宇宙ステーションは25°以上）。
+  // 「見やすい回だけ」の説明の高さも、いまの衛星に合わせる（宇宙ステーションは30°以上）。
   // 1機に絞っていないときは、宇宙ステーションの基準も添える（前は絞り込みの下の案内で伝えていた。2026-12-13）
   const sat = state.onlySat && state.satById.get(state.onlySat);
   // かっこの部分は折れない塊にする（「25°／以上）」と割れないように）
