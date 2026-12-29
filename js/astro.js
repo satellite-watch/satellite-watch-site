@@ -150,7 +150,9 @@ export function groundTrack(sat, date, beforeMin = 45, afterMin = 90, stepMin = 
 // 見える回（パス）を探す。start から days 日間
 export function findPasses(sats, obs, start, days, onProgress) {
   const STEP = 60; // 秒
-  const t0 = start.getTime();
+  // 区切りは時計の分の0秒にそろえる（細かく調べ直す5秒きざみもそろう）。開いた時刻に合わせると、最高が40°前後の回が、
+  // 開くたびに「見やすい」に入ったり外れたりするため（2026-12-29）
+  const t0 = Math.floor(start.getTime() / (STEP * 1000)) * STEP * 1000;
   const n = Math.ceil((days * 86400) / STEP);
 
   // 1) 空が暗い時刻の一覧（衛星ごとに毎回計算しないよう先に作る）
@@ -232,8 +234,7 @@ function quickVisible(sat, obs, ou, reach, ms, gmst, sun) {
 // 粗く見つけた回を、5秒きざみで細かく調べ直す
 function refinePass(sat, obs, firstMs, lastMs, stepSec) {
   const FINE = 5000;
-  // 5秒の区切りは時計の0秒・5秒…に固定する。開いた時刻に合わせると、最高が40°前後の回が、開くたびに「見やすい」に入ったり外れたりするため（2026-12-29）
-  const from = Math.floor((firstMs - stepSec * 1000) / FINE) * FINE;
+  const from = firstMs - stepSec * 1000;
   const to = lastMs + stepSec * 1000;
   const track = [];
   let start = null, end = null, max = null;

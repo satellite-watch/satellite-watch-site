@@ -1610,7 +1610,7 @@ function showDataAge(data) {
   const iss = data.sats.find((o) => o.NORAD_CAT_ID === 25544);
   const epoch = iss ? Date.parse(`${iss.EPOCH}Z`) : NaN;
   state.dataDays = null; // 下で計算する（地図の説明に「位置がずれていることがあります」と添えるため）
-  el.textContent = `軌道データの取得：${Number.isFinite(t) ? `${md(t)} ${hm(t)}` : '日時不明'}（${state.sats.length}機。ほぼ毎日、自動で取り直しています）`; // 取り直す仕組みは .github/workflows/update-data.yml（2026-10-07 オーナー判断で「1日3回」を添えた。時刻は GitHub の都合でずれるので書かない）
+  el.textContent = `軌道データの取得：${Number.isFinite(t) ? `${md(t)} ${hm(t)}` : '日時不明'}（${state.sats.length}機。ほぼ毎日、自動で取り直しています）`; // 取り直す仕組みは .github/workflows/update-data.yml（2026-10-07 オーナー判断で添え、2026-12-29 に「1日3回」から「ほぼ毎日」へ変えた。時刻は GitHub の都合でずれるので書かない）
   const days = Number.isFinite(epoch) ? (Date.now() - epoch) / 86400000 : Infinity;
   state.dataDays = days;
   if (days > 10) {
