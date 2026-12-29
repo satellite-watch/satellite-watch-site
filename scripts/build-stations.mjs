@@ -93,6 +93,8 @@ for (const s of STATIONS) {
   h = swap(h, '<h2 id="h-passes" class="card-title" tabindex="-1">衛星が見える時間</h2>', '<h2 id="h-passes" class="card-title" tabindex="-1">見える日と時刻</h2>');
   // 「解除」の代わりに、ほかの衛星もまとめた予報へのリンク
   h = swap(h, '<button type="button" id="sat-only-clear" class="btn btn-ghost">解除</button>', '<a id="sat-only-clear" class="btn btn-ghost" href="index.html">ほかの衛星も見る</a>');
+  // 予報のページの「ISS だけ見る」は、このページでは同じ場所の「ほかの衛星も見る」に代わる
+  h = swap(h, /    <!-- ISS を目当てに来た人の入口[\s\S]*?ISS だけ見る[\s\S]*?<\/a>\n/, '');
   // 帯は最初からボタンだけの形にしておく（計算中に中身のない黄色い箱が出ないように。知らせがあるときだけ箱にする。2026-12-13 sat-reviewer の指摘）
   h = swap(h, '<div id="sat-only" class="sat-only" hidden>', '<div id="sat-only" class="sat-only is-bare" hidden>');
   // よくある質問の代わりに、その宇宙ステーションの説明（よくある質問は予報のページにリンクする）

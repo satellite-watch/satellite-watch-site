@@ -212,6 +212,9 @@ body[data-sat] .sat-only-none { margin-top: 0; }
 .passes-head .card-title { margin-bottom: 0; }
 .passes-head .sat-only:not(.is-bare) { flex-basis: 100%; margin: 0; }
 .passes-head .sat-only.is-bare { margin-left: auto; }
+.iss-link { flex: none; margin-left: auto; min-width: 0; padding-inline: 12px; font-size: 15px; } /* ISS のページの「ほかの衛星も見る」と同じ場所・同じ形 */
+.sat-only:not([hidden]) + .iss-link { display: none; }
+@media (max-width: 359px) { .iss-link { padding-inline: 10px; } .iss-link span { display: none; } } /* 320px でも見出しと同じ行に収める（一覧を下げないように） */
 @media (max-width: 359px) { .cap-sat { display: none; } }
 /* 1つずつ横幅いっぱいに縦に並べ、名前と説明がそれぞれ1行に収まるようにする */
 .filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
