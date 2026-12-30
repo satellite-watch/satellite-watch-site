@@ -133,6 +133,7 @@ input[type="search"] {
   font: inherit; font-size: 16px; color: var(--text);
   background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
 }
+input::placeholder { color: var(--text-dim); opacity: 1; } /* ブラウザ標準の灰色は夜に薄すぎる（2026-12-30 sat-designer の指摘） */
 .hint { margin: 6px 0 0; font-size: 14px; color: var(--text-dim); line-height: 1.6; }
 .msg { margin: 8px 0 0; font-size: 15px; color: var(--text-dim); }
 .msg:empty { display: none; }
@@ -181,10 +182,12 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 }
 .night-tab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .night-tab small { display: block; font-size: 13px; opacity: .9; }
-.night-tab small.is-morning { margin: 0 -8px; white-space: nowrap; } /* 「12/30の朝 3回」を1行に収める */
-/* 3列のせまいタブでも、丸い端に文字が触れないように */
-@media (max-width: 429px) { .night-tab small.is-morning { font-weight: 400; } }
-@media (max-width: 389px) { .night-tab small.is-morning { font-size: 12px; } }
+.night-tab small.is-long { margin: 0 -8px; white-space: nowrap; } /* 「12/30の朝 3回」「夜2・翌朝5回」を1行に収める */
+.tab-dot { margin: 0 -.25em; } /* 「夜58・翌朝54回」でも丸い端に文字が触れないように、「・」の左右を詰める */
+/* 3列のせまいタブでも、丸い端に文字が触れないように。太さは下の行すべてでそろえる（夜を切り替えると太さが変わって、意味の違いに見えるため） */
+@media (max-width: 429px) { .night-tab small { font-weight: 400; } }
+@media (max-width: 389px) { .night-tab small.is-long { font-size: 12px; } }
+@media (min-width: 300px) and (max-width: 335px) { .night-tab small.is-long { font-size: 13px; } } /* 2列になる幅ではタブが広いので小さくしない */
 .night-tab[data-empty]:not([aria-pressed="true"]) { color: var(--text-dim); border-style: dashed; } /* 0回の夜：色だけでなく点線でも見分ける。押せるのは同じ（2026-10-07 sat-designer の指摘） */
 
 /* 図鑑から来たとき：その衛星の回だけを出していることと、解除ボタン。いつも出る説明（.notice）と見分けるため、黄色（＝選んでいるもの）の帯の箱にする */

@@ -410,14 +410,22 @@ function renderNightTabs() {
     // 計算しているあいだは回数を出さない（まだ回が無いので「0回」と出てしまうため）
     const list = state.computing ? [] : filteredPasses(k);
     const label = nightLabel(k);
-    // 全部が翌朝の回の夜は「1/3の朝 2回」と、その朝の日付で出す（「今夜 2回」だと今日の夜に見えると思われるため。
-    // 「1/2（土） 翌朝」だと土曜の朝と読まれ、1日早く起きる人が出るため、「翌朝」とは書かない。2026-12-29 オーナー判断）。
-    // 0〜2時台の回が混じる夜は「朝」と言えないので付けない。「明け方まで」はもうその朝のことなので付けない
-    const morning = label !== '明け方まで' && list.length > 0 && list.every((p) => { const { h } = jstParts(p.start.t); return h >= 3 && h < 12; });
-    const n = state.computing ? '…' : `${morning ? `${morningDate(list[0].start.t)}の朝 ` : ''}${list.length}回`;
+    // 回数は夜（〜2時台）と翌朝（3時〜）に分けて出す：「夜2・翌朝5回」。合計だけだと、朝の回が混じっていることに気づけないため（2026-12-30 オーナー判断）。
+    // 最後に「回」を付けるのは、「翌朝5」だけだと「翌朝5時」と読めるため（同日 sat-designer の指摘）
+    // 片方しかない夜：夜だけなら「夜 3回」。全部が翌朝なら「1/3の朝 2回」と、その朝の日付で出す（「今夜 2回」だと今日の夜に見えると思われ、
+    // 「1/2（土） 翌朝」だと土曜の朝と読まれて1日早く起きる人が出るため。2026-12-29 オーナー判断。「夜2・翌朝5回」は夜のすぐ後に続くので読み違えにくい）。
+    // 「明け方まで」はもうその朝のことなので分けない
+    const morning = list.filter((p) => { const { h } = jstParts(p.start.t); return h >= 3 && h < 12; }).length;
+    const night = list.length - morning;
+    const split = label !== '明け方まで' && list.length > 0;
+    const n = state.computing ? '…'
+      : !split ? `${list.length}回`
+        : !morning ? `夜 ${night}回`
+          : !night ? `${morningDate(list[0].start.t)}の朝 ${morning}回`
+            : `夜${night}<span class="sr-only">回、</span><span class="tab-dot" aria-hidden="true">・</span>翌朝${morning}回`; // 読み上げは「夜2回、翌朝5回」
     const sel = k === state.night;
     const empty = !state.computing && !list.length ? ' data-empty' : ''; // 0回の夜は控えめに（回のある夜を見つけやすく）
-    return `<button type="button" class="night-tab" data-k="${k}" aria-pressed="${sel}"${empty}>${esc(label)}<span class="sr-only">、</span><small${morning ? ' class="is-morning"' : ''}>${n}</small></button>`;
+    return `<button type="button" class="night-tab" data-k="${k}" aria-pressed="${sel}"${empty}>${esc(label)}<span class="sr-only">、</span><small${split && morning ? ' class="is-long"' : ''}>${n}</small></button>`;
   }).join('');
 }
 
