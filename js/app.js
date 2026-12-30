@@ -404,6 +404,8 @@ function nightLabel(key) {
 
 const morningDate = (ms) => mdShort(ms).replace(/（.*/, ''); // 「1/3（日）」→「1/3」
 
+const isMorning = (p) => { const { h } = jstParts(p.start.t); return h >= 3 && h < 12; }; // 翌朝（3時〜）の回か。日付のタブと一覧の「翌朝」の見出しで同じ基準
+
 function renderNightTabs() {
   const box = $('night-tabs');
   box.innerHTML = nightKeys().map((k) => {
@@ -415,7 +417,7 @@ function renderNightTabs() {
     // 片方しかない夜：夜だけなら「夜 3回」。全部が翌朝なら「1/3の朝 2回」と、その朝の日付で出す（「今夜 2回」だと今日の夜に見えると思われ、
     // 「1/2（土） 翌朝」だと土曜の朝と読まれて1日早く起きる人が出るため。2026-12-29 オーナー判断。「夜2・翌朝5回」は夜のすぐ後に続くので読み違えにくい）。
     // 「明け方まで」はもうその朝のことなので分けない
-    const morning = list.filter((p) => { const { h } = jstParts(p.start.t); return h >= 3 && h < 12; }).length;
+    const morning = list.filter(isMorning).length;
     const night = list.length - morning;
     const split = label !== '明け方まで' && list.length > 0;
     const n = state.computing ? '…'
@@ -559,7 +561,10 @@ function renderPassesInner() {
       ? `<span class="nowrap">${esc(day)}</span>${sep}<span class="nowrap">${esc(span)}：${n}</span>`
       : `${esc(label)}<span class="nowrap">（${esc(day)}</span>${sep}<span class="nowrap">${esc(span)}）：${n}</span>`;
   }
-  $('pass-list').innerHTML = list.map((p) => {
+  // 夜と翌朝の両方に回がある夜は、翌朝の最初の札の前に「翌朝（12/31）」の見出しを入れる（日付のタブの「夜4・翌朝4回」と同じ言葉で、
+  // どこからが朝の回か分かるように。2026-12-30 オーナー判断）。タブを分けない「明け方まで」には入れない
+  const dawnAt = label === '明け方まで' ? -1 : list.findIndex(isMorning);
+  $('pass-list').innerHTML = list.map((p, at) => {
     const sat = state.satById.get(p.satId);
     const i = state.passes.indexOf(p);
     const sec = (p.end.t - p.start.t) / 1000;
@@ -584,7 +589,8 @@ function renderPassesInner() {
     // 押せることを札そのもので伝える印（2026-12-13 オーナー判断。前は一覧の上の「回を押すと、地図と空の図に通り道が出ます。」で伝えていた）。
     // 押すと札が開き、下に「地図で通り道を見る」が出る。もう一度押すと閉じる。言葉と矢印は「変える ▾／閉じる ▴」と同じ考え
     const cue = `<span class="sr-only">、</span><span class="pass-cue">${pressed ? '閉じる' : '通り道を見る'}<span aria-hidden="true">${pressed ? ' ▴' : ' ▾'}</span></span>`;
-    return `<li><button type="button" class="pass" data-i="${i}" aria-pressed="${pressed}">
+    const part = at > 0 && at === dawnAt ? `<h3 class="pass-part">翌朝（${morningDate(p.start.t)}）</h3>` : '';
+    return `<li>${part}<button type="button" class="pass" data-i="${i}" aria-pressed="${pressed}">
       <span class="pass-when">${esc(whenWord(p.start.t))}</span>
       <span class="pass-head"><span class="pass-time">${hm(p.start.t)}〜${hm(p.end.t)}</span>${name}</span>
       <span class="pass-route">${minsText}。${routeText(p)}</span>

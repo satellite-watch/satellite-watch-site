@@ -271,6 +271,7 @@ body[data-sat] .sat-only-none { margin-top: 0; }
 #h-passes:focus-visible, #h-sky:focus-visible, #h-view:focus-visible { outline: 3px solid var(--focus); }
 /* 回と回の間を広めに取り、1件ずつ区切って読みやすくする */
 .pass-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 16px; }
+.pass-part { margin: 8px 0 12px; font-size: 18px; font-weight: 700; line-height: 1.4; color: var(--text); } /* 一覧の「翌朝（12/31）」。上は札どうしの間（16px）と合わせて24px空け、下の札の見出しと分かるように */
 .pass {
   display: block; width: 100%; text-align: left; cursor: pointer;
   padding: 12px 14px; font: inherit; color: var(--text);
